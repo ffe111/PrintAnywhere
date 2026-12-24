@@ -472,6 +472,16 @@
   color: var(--muted);
 }
 
+.ticket .multiline {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.ticket mark {
+  background: var(--yellow-soft);
+  color: inherit;
+}
+
 /* สลิปไม่ผ่าน */
 .reject {
   width: min(420px, calc(100vw - 32px));

@@ -3,6 +3,7 @@ import { clientEntry, on, ref, type Handle } from 'remix/component'
 import { routes } from '../../../routes.ts'
 import {
   describeJob,
+  describeReceive,
   nextStatus,
   RECEIVE_LABELS,
   type Order,
@@ -217,6 +218,8 @@ export const OrderDesk = clientEntry(
             ? [`${rider} กำลังไปส่ง`, 'ส่งถึงลูกค้าแล้ว']
             : order.receive?.method === 'pickup'
               ? ['รอลูกค้ามารับที่ร้าน', 'ลูกค้ารับแล้ว']
+              : order.receive?.booking === 'customer'
+                ? [`รอ ${rider} ที่ลูกค้าเรียก มารับที่ร้าน`, 'ไรเดอร์รับงานแล้ว']
               : [`เรียกรถในแอป ${rider} แล้วกดยืนยัน`, `เรียก ${rider} แล้ว`]
       return (
         <>
@@ -348,7 +351,7 @@ export const OrderDesk = clientEntry(
                         </span>
                         <span class="row-detail">
                           {order.id} · {totalSheets(order)} แผ่น ·{' '}
-                          {order.receive ? receiveLabel(order) : <b>ยังไม่เลือกวิธีรับ</b>}
+                          {order.receive ? describeReceive(order.receive) : <b>ยังไม่เลือกวิธีรับ</b>}
                         </span>
                         <span class="row-bottom">
                           <span class="status" data-status={order.status}>
@@ -543,7 +546,12 @@ function Message(handle: Handle<{ order: Order; event: OrderEvent; index: number
       slip_rejected: `สลิปไม่ผ่าน: ${event.note}`,
       printed: 'ปริ้นเสร็จแล้ว',
       rider_called: `เรียก ${receiveLabel(order)} แล้ว`,
-      completed: order.receive?.method === 'pickup' ? 'ลูกค้ารับงานแล้ว' : 'ส่งถึงลูกค้าแล้ว',
+      completed:
+        order.receive?.method === 'pickup'
+          ? 'ลูกค้ารับงานแล้ว'
+          : order.receive?.booking === 'customer'
+            ? 'ไรเดอร์รับงานแล้ว'
+            : 'ส่งถึงลูกค้าแล้ว',
     }[event.type]
     return (
       <li class="message shop" mix={scrollToLatest}>
@@ -613,9 +621,9 @@ function JobTicket(handle: Handle<{ order: Order }>) {
         </section>
 
         <section>
-          <h3>{receive ? receiveLabel(order) : 'ยังไม่เลือกวิธีรับ'}</h3>
+          <h3>{receive ? describeReceive(receive) : 'ยังไม่เลือกวิธีรับ'}</h3>
           <dl>
-            <dt>ชื่อ</dt>
+            <dt>ผู้สั่ง</dt>
             <dd>{order.customer.name}</dd>
             <dt>โทร</dt>
             <dd>
@@ -628,33 +636,38 @@ function JobTicket(handle: Handle<{ order: Order }>) {
                 label="ลิงก์ติดตามออเดอร์"
               />
             </dd>
-            {receive && receive.method !== 'pickup' && (
+            {receive && receive.method !== 'pickup' && receive.booking === 'shop' && (
               <>
-                <dt>ที่อยู่</dt>
+                <dt>ผู้รับ</dt>
                 <dd>
+                  {receive.name} <CopyButton text={receive.name} label="ชื่อผู้รับ" />
+                </dd>
+                <dt>โทรผู้รับ</dt>
+                <dd>
+                  {receive.phone} <CopyButton text={receive.phone} label="เบอร์โทรผู้รับ" />
+                </dd>
+                <dt>ที่อยู่</dt>
+                <dd class="multiline">
                   {receive.address} <CopyButton text={receive.address} label="ที่อยู่" />
                 </dd>
-                {receive.mapUrl && (
-                  <>
-                    <dt>แผนที่</dt>
-                    <dd>
-                      <a href={receive.mapUrl} target="_blank" rel="noreferrer">
-                        เปิดแผนที่
-                      </a>
-                    </dd>
-                  </>
-                )}
                 {receive.riderNote && (
                   <>
                     <dt>ถึงไรเดอร์</dt>
-                    <dd>{receive.riderNote}</dd>
+                    <dd class="multiline">
+                      <mark>{receive.riderNote}</mark>{' '}
+                      <CopyButton text={receive.riderNote} label="หมายเหตุถึงไรเดอร์" />
+                    </dd>
                   </>
                 )}
               </>
             )}
           </dl>
           {receive && receive.method !== 'pickup' && (
-            <p class="fee-note">ค่าส่งแยกในแอป {receiveLabel(order)}</p>
+            <p class="fee-note">
+              {receive.booking === 'shop'
+                ? `ค่าส่งแยกในแอป ${receiveLabel(order)}`
+                : `ลูกค้าเรียก ${receiveLabel(order)} มารับที่ร้านเอง ไรเดอร์จะแจ้งเลข ${order.id}`}
+            </p>
           )}
         </section>
       </aside>

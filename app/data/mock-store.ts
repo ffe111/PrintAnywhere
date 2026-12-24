@@ -5,8 +5,8 @@ import { readFile } from 'node:fs/promises'
 import {
   canChooseReceive,
   canSubmitSlip,
+  describeReceive,
   nextStatus,
-  RECEIVE_LABELS,
   type Order,
   type OrderEvent,
   type PrintFile,
@@ -59,7 +59,7 @@ export function createMockStore(): MockStore {
       ],
     }
     if (draft.receive) {
-      log(order, 'receive_chosen', RECEIVE_LABELS[draft.receive.method], new Date(at.getTime() + 60_000))
+      log(order, 'receive_chosen', describeReceive(draft.receive), new Date(at.getTime() + 60_000))
     }
     slipAmounts.set(order.id, order.quote.total - (draft.underpaidBy ?? 0))
     orders.unshift(order)
@@ -174,7 +174,7 @@ export function createMockStore(): MockStore {
       let order = findByToken(token)
       if (!order || !canChooseReceive(order.status)) return null
       order.receive = receive
-      log(order, 'receive_chosen', RECEIVE_LABELS[receive.method])
+      log(order, 'receive_chosen', describeReceive(receive))
       return structuredClone(order)
     },
     async listOrders() {
@@ -260,8 +260,10 @@ const DRAFTS = {
     phone: '080-000-0001',
     receive: {
       method: 'grab',
+      booking: 'shop',
+      name: 'มินตรา ใจดี',
+      phone: '080-000-0001',
       address: 'หอพักตัวอย่าง ห้อง 304 ซอยพหลโยธิน 40 กรุงเทพฯ',
-      mapUrl: 'https://maps.google.com/?q=13.8480,100.5790',
       riderNote: 'ฝากไว้ที่ป้อมยามได้เลย',
     },
     files: [
@@ -293,8 +295,10 @@ const DRAFTS = {
     phone: '080-000-0004',
     receive: {
       method: 'lineman',
+      booking: 'shop',
+      name: 'ปวีณา ตัวอย่าง',
+      phone: '080-000-0004',
       address: 'บ้านเลขที่ 99/9 หมู่บ้านตัวอย่าง แขวงเสนานิคม กรุงเทพฯ',
-      mapUrl: 'https://maps.google.com/?q=13.8400,100.5830',
       riderNote: '',
     },
     files: [
@@ -307,8 +311,10 @@ const DRAFTS = {
     phone: '080-000-0005',
     receive: {
       method: 'lineman',
+      booking: 'shop',
+      name: 'ณัฐวุฒิ จำลอง',
+      phone: '080-000-0005',
       address: 'อาคารตัวอย่าง ชั้น 12 ถนนพหลโยธิน กรุงเทพฯ',
-      mapUrl: 'https://maps.google.com/?q=13.8290,100.5670',
       riderNote: 'โทรหาก่อนถึง 5 นาที',
     },
     files: [
@@ -320,8 +326,10 @@ const DRAFTS = {
     phone: '080-000-0006',
     receive: {
       method: 'grab',
+      booking: 'shop',
+      name: 'ร้านกาแฟสมมติ',
+      phone: '080-000-0006',
       address: 'ร้านกาแฟสมมติ ซอยลาดพร้าว 1 กรุงเทพฯ',
-      mapUrl: 'https://maps.google.com/?q=13.8120,100.5620',
       riderNote: '',
     },
     files: [

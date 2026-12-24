@@ -93,21 +93,49 @@ describe('customer order API', () => {
     assert.equal((await submitSlip('unknown')).status, 404)
   })
 
-  it('accepts a receive method only after payment, and only safe map links', async () => {
+  it('accepts a receive method only after payment', async () => {
     let { token } = await placeOrder()
     assert.equal((await chooseReceive(token, { method: 'pickup' })).status, 409)
     await submitSlip(token)
-    assert.equal((await chooseReceive(token, { method: 'grab', address: '' })).status, 400)
-    let unsafe = { method: 'grab', address: 'บ้าน', mapUrl: 'javascript:alert(1)' }
-    assert.equal((await chooseReceive(token, unsafe)).status, 400)
+    assert.equal((await chooseReceive(token, { method: 'pickup' })).status, 200)
+  })
 
-    let response = await chooseReceive(token, { method: 'grab', address: 'บ้าน' })
+  it('needs full recipient details only when the shop books the rider', async () => {
+    let { token } = await placeOrder()
+    await submitSlip(token)
+    let details = { method: 'grab', booking: 'shop', name: 'ผู้รับ', phone: '0812345678', address: 'บ้าน' }
+    for (let missing of [{ booking: '' }, { name: ' ' }, { phone: '12' }, { address: '' }]) {
+      assert.equal((await chooseReceive(token, { ...details, ...missing })).status, 400)
+    }
+
+    let response = await chooseReceive(token, { ...details, riderNote: 'วางในตะกร้าหน้าตึก' })
     assert.deepEqual(((await response.json()) as Order).receive, {
-      method: 'grab',
-      address: 'บ้าน',
-      mapUrl: '',
-      riderNote: '',
+      ...details,
+      phone: '081-234-5678',
+      riderNote: 'วางในตะกร้าหน้าตึก',
     })
+
+    response = await chooseReceive(token, { method: 'lineman', booking: 'customer', address: 'x' })
+    assert.deepEqual(((await response.json()) as Order).receive, {
+      method: 'lineman',
+      booking: 'customer',
+    })
+  })
+
+  it('finishes at the shop when the customer books the rider', async () => {
+    for (let [booking, expected] of [
+      ['customer', 'done'],
+      ['shop', 'delivering'],
+    ]) {
+      let { token } = await placeOrder()
+      await submitSlip(token)
+      let { id } = (await mockStore.getOrderByToken(token))!
+      let details = { name: 'ผู้รับ', phone: '0812345678', address: 'บ้าน' }
+      await chooseReceive(token, { method: 'grab', booking, ...details })
+      await mockStore.reviewSlip(id, { approved: true })
+      await mockStore.advance(id, 'printing')
+      assert.equal((await mockStore.advance(id, 'ready'))?.status, expected)
+    }
   })
 
   it('does not hand over a printed order before the customer chooses', async () => {

@@ -10,6 +10,7 @@ import {
   type Order,
   type OrderStatus,
   type Receive,
+  type RiderApp,
 } from '../../../shared/order.ts'
 import { formatBaht, sheetCount } from '../../../shared/pricing.ts'
 import { SHOP } from '../../../shared/shop.ts'
@@ -17,6 +18,7 @@ import { callApi, uploadForm } from '../../public/api.ts'
 import { CopyButton } from '../../public/copy-button.tsx'
 import { QuoteTable, ReceiptHead } from '../../public/receipt.tsx'
 import { SampleQr } from './sample-qr.tsx'
+import { ShopLocation } from './shop-location.tsx'
 
 const POLL_MS = 5000
 const STEPS = ['จ่ายเงิน', 'ตรวจสลิป', 'ปริ้น', 'รับงาน']
@@ -30,9 +32,9 @@ const STEP_OF: Record<OrderStatus, number> = {
   done: 4,
 }
 const METHODS: { id: Receive['method']; detail: string }[] = [
-  { id: 'pickup', detail: `${SHOP.address} เปิด 24 ชม.` },
-  { id: 'lineman', detail: 'ร้านเรียกรถให้ ค่าส่งแยกต่างหาก' },
-  { id: 'grab', detail: 'ร้านเรียกรถให้ ค่าส่งแยกต่างหาก' },
+  { id: 'pickup', detail: 'มารับเองที่ร้าน เปิด 24 ชม.' },
+  { id: 'lineman', detail: 'ไรเดอร์ไปส่ง ค่าส่งแยกต่างหาก' },
+  { id: 'grab', detail: 'ไรเดอร์ไปส่ง ค่าส่งแยกต่างหาก' },
 ]
 
 export const OrderTracker = clientEntry(
@@ -45,6 +47,7 @@ export const OrderTracker = clientEntry(
     let slipProgress = 0
     let slipError = ''
     let method: Receive['method'] | null = order.receive?.method ?? null
+    let booking: 'customer' | 'shop' | null = bookingOf(order.receive)
     let changingReceive = false
     let receiveError = ''
 
@@ -168,6 +171,24 @@ export const OrderTracker = clientEntry(
       )
     }
 
+    function renderSelfBooking(rider: RiderApp) {
+      let app = RECEIVE_LABELS[rider]
+      return (
+        <div class="self-booking">
+          <p>
+            <b>
+              {order.status === 'ready'
+                ? `งานเสร็จแล้ว เปิดแอป ${app} เรียกได้เลย`
+                : `รอหน้านี้ขึ้นว่า "ปริ้นเสร็จแล้ว" ก่อนค่อยเรียก ${app}`}
+            </b>
+          </p>
+          <p>
+            ใช้ตำแหน่งร้านด้านล่างเป็นจุดรับ และบอกไรเดอร์ว่ามารับออเดอร์ <b>{order.id}</b>
+          </p>
+        </div>
+      )
+    }
+
     function renderReceive() {
       let { receive } = order
       if (receive && !changingReceive) {
@@ -175,12 +196,22 @@ export const OrderTracker = clientEntry(
           <section class="card" aria-labelledby="receive-title">
             <h2 id="receive-title">วิธีรับ: {RECEIVE_LABELS[receive.method]}</h2>
             {receive.method === 'pickup' ? (
-              <p>{SHOP.address} เปิด 24 ชม.</p>
+              <ShopLocation />
+            ) : receive.booking === 'customer' ? (
+              <>
+                {renderSelfBooking(receive.method)}
+                <ShopLocation />
+              </>
             ) : (
               <>
+                <p>
+                  {receive.name} · {receive.phone}
+                </p>
                 <p class="address">{receive.address}</p>
-                {receive.riderNote && <p>ถึงไรเดอร์: {receive.riderNote}</p>}
-                <p class="muted">ค่าส่งแยกต่างหาก จ่ายผ่าน {RECEIVE_LABELS[receive.method]}</p>
+                {receive.riderNote && <p class="address">บอกไรเดอร์: {receive.riderNote}</p>}
+                <p class="muted">
+                  ร้านจะเรียก {RECEIVE_LABELS[receive.method]} ให้เมื่อปริ้นเสร็จ ค่าส่งแยกต่างหาก
+                </p>
               </>
             )}
             {canChooseReceive(order.status) && (
@@ -189,6 +220,7 @@ export const OrderTracker = clientEntry(
                 class="button"
                 mix={on('click', () => {
                   method = receive.method
+                  booking = bookingOf(receive)
                   changingReceive = true
                   handle.update()
                 })}
@@ -201,7 +233,9 @@ export const OrderTracker = clientEntry(
       }
       if (!canChooseReceive(order.status)) return null
 
-      let saved = receive && receive.method !== 'pickup' ? receive : null
+      let saved =
+        receive && receive.method !== 'pickup' && receive.booking === 'shop' ? receive : null
+      let rider = method === 'lineman' || method === 'grab' ? method : null
       return (
         <section class="card choose-receive" aria-labelledby="receive-title">
           <h2 id="receive-title">รับเอกสารแบบไหน</h2>
@@ -233,9 +267,66 @@ export const OrderTracker = clientEntry(
                 </label>
               ))}
             </fieldset>
-            {(method === 'lineman' || method === 'grab') && (
+            {method === 'pickup' && <ShopLocation />}
+
+            {rider && (
+              <fieldset class="booking">
+                <legend>ใครเรียก {RECEIVE_LABELS[rider]}</legend>
+                {(['customer', 'shop'] as const).map((id) => (
+                  <label key={id} class="method">
+                    <input
+                      type="radio"
+                      name="booking"
+                      value={id}
+                      required
+                      checked={booking === id}
+                      mix={on('change', () => {
+                        booking = id
+                        handle.update()
+                      })}
+                    />
+                    <span>
+                      <b>{id === 'customer' ? 'เรียกเอง' : 'ให้ร้านเรียกให้'}</b>
+                      {id === 'customer'
+                        ? 'กดเรียกในแอปของคุณ ให้มารับที่ร้าน'
+                        : 'กรอกที่อยู่ แล้วร้านจัดการให้'}
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+
+            {rider && booking === 'customer' && (
+              <>
+                {renderSelfBooking(rider)}
+                <ShopLocation />
+              </>
+            )}
+
+            {rider && booking === 'shop' && (
               <div class="address-fields">
                 <label>
+                  ชื่อผู้รับ
+                  <input
+                    type="text"
+                    name="name"
+                    required
+                    maxLength={100}
+                    autoComplete="name"
+                    defaultValue={saved?.name ?? order.customer.name}
+                  />
+                </label>
+                <label>
+                  เบอร์โทรผู้รับ
+                  <input
+                    type="tel"
+                    name="phone"
+                    required
+                    autoComplete="tel"
+                    defaultValue={saved?.phone ?? order.customer.phone}
+                  />
+                </label>
+                <label class="wide">
                   ที่อยู่จัดส่ง
                   <textarea
                     name="address"
@@ -246,23 +337,13 @@ export const OrderTracker = clientEntry(
                     defaultValue={saved?.address}
                   />
                 </label>
-                <label>
-                  ลิงก์ Google Maps (ไม่บังคับ)
-                  <input
-                    type="url"
-                    name="mapUrl"
-                    maxLength={500}
-                    placeholder="https://maps.app.goo.gl/..."
-                    defaultValue={saved?.mapUrl}
-                  />
-                </label>
-                <label>
-                  บอกไรเดอร์ (ไม่บังคับ)
-                  <input
-                    type="text"
+                <label class="wide">
+                  หมายเหตุถึงไรเดอร์ (ไม่บังคับ)
+                  <textarea
                     name="riderNote"
-                    maxLength={200}
-                    placeholder="เช่น ฝากไว้ที่ป้อมยาม"
+                    rows={2}
+                    maxLength={500}
+                    placeholder="เช่น วางไว้ตรงตะกร้าหน้าตึก"
                     defaultValue={saved?.riderNote}
                   />
                 </label>
@@ -287,7 +368,7 @@ export const OrderTracker = clientEntry(
                   ไม่เปลี่ยน
                 </button>
               )}
-              <button type="submit" class="button primary" disabled={busy || !method}>
+              <button type="submit" class="button primary" disabled={busy || !method || (rider !== null && !booking)}>
                 ยืนยันวิธีรับ
               </button>
             </div>
@@ -354,6 +435,10 @@ export const OrderTracker = clientEntry(
   },
 )
 
+function bookingOf(receive: Receive | null) {
+  return receive && receive.method !== 'pickup' ? receive.booking : null
+}
+
 function headline(order: Order): [title: string, detail?: string] {
   let needsReceive = 'เลือกวิธีรับเอกสารด้านล่างได้เลย'
   switch (order.status) {
@@ -369,8 +454,11 @@ function headline(order: Order): [title: string, detail?: string] {
       return ['ร้านกำลังปริ้นงานของคุณ', order.receive ? undefined : needsReceive]
     case 'ready':
       if (!order.receive) return ['ปริ้นเสร็จแล้ว', needsReceive]
-      return order.receive.method === 'pickup'
-        ? ['ปริ้นเสร็จแล้ว มารับได้เลย', `${SHOP.address} เปิด 24 ชม.`]
+      if (order.receive.method === 'pickup') {
+        return ['ปริ้นเสร็จแล้ว มารับได้เลย', `${SHOP.address} เปิด 24 ชม.`]
+      }
+      return order.receive.booking === 'customer'
+        ? [`ปริ้นเสร็จแล้ว เรียก ${RECEIVE_LABELS[order.receive.method]} ได้เลย`]
         : ['ปริ้นเสร็จแล้ว', `ร้านกำลังเรียก ${RECEIVE_LABELS[order.receive.method]}`]
     case 'delivering':
       return ['งานกำลังไปหาคุณ', order.receive ? `ส่งโดย ${RECEIVE_LABELS[order.receive.method]}` : undefined]

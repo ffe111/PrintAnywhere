@@ -63,8 +63,8 @@ stateDiagram-v2
     slip_rejected --> slip_review: แนบสลิปใหม่
     slip_review --> printing: สลิปถูกต้อง
     printing --> ready: ปริ้นเสร็จ
-    ready --> done: รับหน้าร้าน
-    ready --> delivering: เรียกไรเดอร์
+    ready --> done: รับหน้าร้าน หรือไรเดอร์ที่ลูกค้าเรียกมารับ
+    ready --> delivering: ร้านเรียกไรเดอร์
     delivering --> done: ส่งถึงลูกค้า
 ```
 

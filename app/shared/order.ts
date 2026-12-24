@@ -19,9 +19,21 @@ export type OrderStatus =
   | 'delivering'
   | 'done'
 
+export type RiderApp = 'lineman' | 'grab'
+
 export type Receive =
   | { method: 'pickup' }
-  | { method: 'lineman' | 'grab'; address: string; mapUrl: string; riderNote: string }
+  /** ลูกค้าเรียกไรเดอร์มารับที่ร้านเอง */
+  | { method: RiderApp; booking: 'customer' }
+  /** ร้านเรียกไรเดอร์ไปส่งให้ */
+  | {
+      method: RiderApp
+      booking: 'shop'
+      name: string
+      phone: string
+      address: string
+      riderNote: string
+    }
 
 export interface PrintFile {
   id: string
@@ -95,6 +107,12 @@ export function describeJob(job: PrintJob): string {
     .join(' · ')
 }
 
+export function describeReceive(receive: Receive): string {
+  let label = RECEIVE_LABELS[receive.method]
+  if (receive.method === 'pickup') return label
+  return `${label} (${receive.booking === 'shop' ? 'ร้านเรียกให้' : 'ลูกค้าเรียกเอง'})`
+}
+
 /** สถานะถัดไปเมื่อแอดมินกดทำงานเสร็จ ขั้นตรวจสลิปแยกต่างหาก */
 export function nextStatus(order: Order): OrderStatus | null {
   switch (order.status) {
@@ -102,7 +120,10 @@ export function nextStatus(order: Order): OrderStatus | null {
       return 'ready'
     case 'ready':
       if (!order.receive) return null
-      return order.receive.method === 'pickup' ? 'done' : 'delivering'
+      // ร้านติดตามได้เฉพาะไรเดอร์ที่ร้านเรียกเอง
+      return order.receive.method !== 'pickup' && order.receive.booking === 'shop'
+        ? 'delivering'
+        : 'done'
     case 'delivering':
       return 'done'
     default:

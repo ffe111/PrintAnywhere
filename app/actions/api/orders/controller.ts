@@ -170,11 +170,22 @@ function parseReceive(body: Record<string, unknown> | null): Receive | string {
   if (body?.method === 'pickup') return { method: 'pickup' }
   if (body?.method !== 'lineman' && body?.method !== 'grab') return 'เลือกวิธีรับเอกสาร'
 
+  if (body.booking === 'customer') return { method: body.method, booking: 'customer' }
+  if (body.booking !== 'shop') return 'เลือกว่าจะเรียกไรเดอร์เองหรือให้ร้านเรียก'
+
   let text = (value: unknown) => (typeof value === 'string' ? value.trim().slice(0, 500) : '')
+  let name = text(body.name)
+  let phone = formatPhone(text(body.phone))
   let address = text(body.address)
-  let mapUrl = text(body.mapUrl)
+  if (!name) return 'กรอกชื่อผู้รับ'
+  if (!phone) return 'กรอกเบอร์โทรผู้รับให้ครบ 9-10 หลัก'
   if (!address) return 'กรอกที่อยู่สำหรับจัดส่ง'
-  // แอดมินจะกดลิงก์นี้ จึงรับเฉพาะลิงก์เว็บ
-  if (mapUrl && !/^https:\/\//i.test(mapUrl)) return 'ลิงก์แผนที่ต้องขึ้นต้นด้วย https://'
-  return { method: body.method, address, mapUrl, riderNote: text(body.riderNote) }
+  return {
+    method: body.method,
+    booking: 'shop',
+    name,
+    phone,
+    address,
+    riderNote: text(body.riderNote),
+  }
 }
