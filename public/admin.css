@@ -1,0 +1,842 @@
+@import url('https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600&display=swap');
+
+:root {
+  --ink: #17181a;
+  --muted: #5d6470;
+  --line: #d9dde3;
+  --surface: #fff;
+  --ground: #f3f5f7;
+  --thread: #dfe6ed;
+  --yellow: #ffd60a;
+  --yellow-soft: #fff3b0;
+  --red: #c4262e;
+  --blue: #1558b0;
+  --green: #17683f;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 15px/1.55 Prompt, 'Leelawadee UI', Thonburi, sans-serif;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1 {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+strong,
+b {
+  font-weight: 600;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+a {
+  color: var(--blue);
+}
+
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+input[type='text'],
+input[type='password'],
+input[type='search'],
+input[type='number'] {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid #aeb5bf;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid #aeb5bf;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--ground);
+}
+
+.button.primary {
+  border-color: var(--yellow);
+  background: var(--yellow);
+}
+
+.button.primary:hover:not(:disabled) {
+  background: #f2c900;
+}
+
+.button.danger {
+  border-color: var(--red);
+  background: var(--red);
+  color: #fff;
+}
+
+.button.danger:hover {
+  background: #a51d24;
+}
+
+.button.mock {
+  border-style: dashed;
+}
+
+/* เข้าสู่ระบบ */
+.login {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 24px;
+  background: var(--yellow);
+}
+
+.login-card {
+  display: grid;
+  gap: 16px;
+  width: min(100%, 380px);
+  padding: 32px;
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.login-card img {
+  justify-self: center;
+}
+
+.login-card h1 {
+  text-align: center;
+}
+
+.mock-note {
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+/* โครงหลังบ้าน */
+.admin {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.topbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--ink);
+  color: #fff;
+}
+
+.topbar img {
+  border-radius: 50%;
+}
+
+.topbar nav {
+  display: flex;
+  gap: 4px;
+  margin-left: 12px;
+}
+
+.topbar a {
+  padding: 8px 14px;
+  border-radius: 8px;
+  color: #fff;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.topbar a:hover {
+  background: #34373c;
+}
+
+.topbar a:focus-visible {
+  outline-color: var(--yellow);
+}
+
+.topbar a[aria-current] {
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.topbar .logout {
+  margin-left: auto;
+}
+
+.mock-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  background: var(--yellow-soft);
+  font-size: 14px;
+}
+
+.mock-bar button {
+  min-height: 32px;
+  padding: 2px 12px;
+  border: 1px dashed #8a7600;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.mock-bar button:hover:not(:disabled) {
+  background: #ffe97a;
+}
+
+.mock-bar .sound {
+  margin-left: auto;
+  border-style: solid;
+}
+
+.mock-bar .sound[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+
+.offline {
+  flex: none;
+  padding: 8px 16px;
+  background: var(--red);
+  color: #fff;
+}
+
+.desk {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 340px minmax(0, 1fr) 330px;
+  min-height: 0;
+}
+
+/* รายการออเดอร์ */
+.inbox {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.inbox-head {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.waiting {
+  margin-left: 6px;
+  padding: 2px 10px;
+  border-radius: 99px;
+  background: var(--red);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.filters button {
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--ground);
+  font-size: 13px;
+}
+
+.filters button[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+
+.inbox ul {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.order-row {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  text-align: left;
+}
+
+.order-row:hover {
+  background: var(--ground);
+}
+
+.order-row:focus-visible {
+  outline-offset: -3px;
+}
+
+.order-row[aria-current] {
+  background: var(--yellow-soft);
+}
+
+.row-top,
+.row-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.row-top strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-top time,
+.row-detail {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.status {
+  flex: none;
+  padding: 1px 9px;
+  border-radius: 5px;
+  background: #e6e9ed;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.status[data-status='slip_review'] {
+  background: var(--red);
+  color: #fff;
+}
+
+.status[data-status='slip_rejected'] {
+  background: #fbe3e4;
+  color: #8f1a20;
+}
+
+.status[data-status='printing'] {
+  background: var(--ink);
+  color: var(--yellow);
+}
+
+.status[data-status='ready'],
+.status[data-status='delivering'] {
+  background: #dbe9fb;
+  color: #104687;
+}
+
+.status[data-status='done'] {
+  background: #dcf1e5;
+  color: var(--green);
+}
+
+.empty,
+.nothing-selected {
+  padding: 32px 16px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.nothing-selected {
+  grid-column: 2 / -1;
+  align-self: center;
+}
+
+/* ไทม์ไลน์แบบแชท */
+.thread {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--thread);
+}
+
+.thread > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.thread > header .status {
+  margin-left: auto;
+}
+
+.thread > header div span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.back {
+  display: none;
+  min-height: 40px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  white-space: nowrap;
+}
+
+.messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  overflow-y: auto;
+}
+
+.message {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.message.shop {
+  flex-direction: row-reverse;
+}
+
+.message time {
+  color: #465160;
+  font-size: 12px;
+}
+
+.bubble {
+  display: grid;
+  gap: 8px;
+  max-width: min(78%, 420px);
+  padding: 10px 14px;
+  border-radius: 4px 16px 16px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.shop .bubble {
+  border-radius: 16px 4px 16px 16px;
+  background: var(--yellow);
+}
+
+.file {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.file > span:not(.file-links) {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.file-links {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 16px;
+}
+
+.slip {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 69px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.actions p {
+  flex: 1 1 180px;
+}
+
+/* ใบงาน */
+.ticket {
+  display: grid;
+  align-content: start;
+  gap: 22px;
+  padding: 18px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.ticket section {
+  display: grid;
+  gap: 8px;
+}
+
+.ticket h3 {
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.ticket-file strong {
+  overflow-wrap: anywhere;
+}
+
+.ticket-file li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.ticket-file b {
+  white-space: nowrap;
+}
+
+.ticket table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ticket th {
+  padding: 3px 0;
+  font-weight: 400;
+  text-align: left;
+}
+
+.ticket th small {
+  display: block;
+  color: var(--muted);
+}
+
+.ticket td {
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.ticket tfoot :is(th, td) {
+  padding-top: 8px;
+  border-top: 1px dashed #aeb5bf;
+  font-weight: 600;
+}
+
+.ticket dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+}
+
+.ticket dt,
+.fee-note {
+  color: var(--muted);
+}
+
+.copy {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--ground);
+  font-size: 13px;
+}
+
+/* สลิปไม่ผ่าน */
+.reject {
+  width: min(420px, calc(100vw - 32px));
+  padding: 24px;
+  border: 0;
+  border-radius: 14px;
+  color: var(--ink);
+}
+
+.reject::backdrop {
+  background: rgb(23 24 26 / 0.55);
+}
+
+.reject form {
+  display: grid;
+  gap: 10px;
+}
+
+.reject .radio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.reject .radio input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink);
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+/* แจ้งเตือน */
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 10;
+  display: grid;
+  gap: 8px;
+  width: min(380px, calc(100vw - 32px));
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 8px 24px rgb(23 24 26 / 0.28);
+}
+
+.toast.error {
+  background: var(--red);
+}
+
+.toast button {
+  flex: none;
+  min-height: 34px;
+  padding: 2px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* ราคา */
+.prices {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.prices form {
+  display: grid;
+  gap: 18px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 20px 0;
+}
+
+.prices fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 8px 32px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 18px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.prices legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.price-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.price-field input {
+  width: 104px;
+  text-align: right;
+}
+
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  background: var(--ground);
+}
+
+.save-bar p {
+  color: var(--green);
+  font-weight: 500;
+}
+
+.save-bar .error {
+  color: var(--red);
+}
+
+/* จอกลาง: ใบงานต่อท้ายไทม์ไลน์ */
+@media (max-width: 1100px) {
+  .desk {
+    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+
+  .inbox {
+    grid-row: 1 / -1;
+  }
+
+  .ticket {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .nothing-selected {
+    grid-row: 1 / -1;
+  }
+}
+
+/* มือถือ: ดูทีละหน้า */
+@media (max-width: 720px) {
+  .shop-name {
+    display: none;
+  }
+
+  .topbar nav {
+    margin-left: 0;
+  }
+
+  .topbar a {
+    padding: 8px 10px;
+  }
+
+  .desk {
+    display: block;
+    overflow-y: auto;
+  }
+
+  .inbox {
+    height: 100%;
+    border-right: 0;
+  }
+
+  .has-selection .inbox,
+  .desk:not(.has-selection) .nothing-selected {
+    display: none;
+  }
+
+  .messages {
+    overflow: visible;
+  }
+
+  .thread > header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+
+  .actions {
+    position: sticky;
+    bottom: 0;
+  }
+
+  .actions p {
+    flex-basis: 100%;
+  }
+
+  .actions .button {
+    flex: 1 1 auto;
+  }
+
+  /* อยู่ด้านบน เพื่อไม่ทับปุ่มทำงานด้านล่าง */
+  .toasts {
+    top: 64px;
+    bottom: auto;
+  }
+
+  .back {
+    display: block;
+  }
+}

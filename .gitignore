@@ -23,3 +23,7 @@ Thumbs.db
 
 # Payment QR / account info: เก็บในเครื่องเท่านั้น
 /requirement/resources/private/
+
+# Local data
+db/*.sqlite
+tmp/

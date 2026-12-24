@@ -1,0 +1,116 @@
+import { clientEntry, on, type Handle } from 'remix/component'
+
+import { routes } from '../../../routes.ts'
+import { RATE_KEYS, RATE_LABELS, type PriceTable } from '../../../shared/pricing.ts'
+import { callApi } from './api.ts'
+
+export const PriceEditor = clientEntry(
+  import.meta.url,
+  function PriceEditor(handle: Handle<{ initialPrices: PriceTable }>) {
+    let prices = handle.props.initialPrices
+    let saving = false
+    let message: { text: string; error?: boolean } | null = null
+
+    return () => (
+      <main class="prices">
+        <form
+          mix={[
+            on('input', () => {
+              if (!message) return
+              message = null
+              handle.update()
+            }),
+            on('submit', async (event) => {
+              event.preventDefault()
+              if (saving) return
+              let data = new FormData(event.currentTarget)
+              let next = structuredClone(prices)
+              for (let key of RATE_KEYS) next.rates[key] = Number(data.get(key))
+              for (let color of ['bw', 'color'] as const) {
+                for (let tier of next.a4Bulk[color]) {
+                  tier.price = Number(data.get(`${color}-${tier.from}`))
+                }
+              }
+              next.nightMinimum = Number(data.get('nightMinimum'))
+
+              saving = true
+              message = null
+              handle.update()
+              try {
+                prices = await callApi<PriceTable>(routes.adminApi.savePrices.href(), {
+                  method: 'PUT',
+                  body: next,
+                })
+                message = { text: 'บันทึกราคาแล้ว' }
+              } catch (error) {
+                message = { text: (error as Error).message, error: true }
+              }
+              saving = false
+              handle.update()
+            }),
+          ]}
+        >
+          <h1>ราคา</h1>
+          <p>ราคาใหม่ใช้กับออเดอร์ที่เข้ามาหลังบันทึก ออเดอร์เดิมไม่เปลี่ยน</p>
+
+          <fieldset>
+            <legend>ราคาปกติ (บาท/แผ่น)</legend>
+            {RATE_KEYS.map((key) => (
+              <PriceField key={key} name={key} label={RATE_LABELS[key]} value={prices.rates[key]} />
+            ))}
+          </fieldset>
+
+          {(['bw', 'color'] as const).map((color) => (
+            <fieldset key={color}>
+              <legend>
+                โปรโมชัน A4 {color === 'bw' ? 'ขาวดำ' : 'สี'} หน้าเดียว (บาท/แผ่น)
+              </legend>
+              {prices.a4Bulk[color].map((tier, index, tiers) => (
+                <PriceField
+                  key={tier.from}
+                  name={`${color}-${tier.from}`}
+                  label={
+                    tiers[index + 1]
+                      ? `${tier.from}-${tiers[index + 1].from - 1} ใบ`
+                      : `${tier.from} ใบขึ้นไป`
+                  }
+                  value={tier.price}
+                />
+              ))}
+            </fieldset>
+          ))}
+
+          <fieldset>
+            <legend>ขั้นต่ำช่วง 21:00-7:00 (บาท/ออเดอร์)</legend>
+            <PriceField name="nightMinimum" label="ค่าปริ้นขั้นต่ำ" value={prices.nightMinimum} />
+          </fieldset>
+
+          <div class="save-bar">
+            <p role="status" class={message?.error ? 'error' : undefined}>
+              {message?.text}
+            </p>
+            <button class="button primary" type="submit" disabled={saving}>
+              {saving ? 'กำลังบันทึก' : 'บันทึกราคา'}
+            </button>
+          </div>
+        </form>
+      </main>
+    )
+  },
+)
+
+function PriceField(handle: Handle<{ name: string; label: string; value: number }>) {
+  return () => (
+    <label class="price-field">
+      <span>{handle.props.label}</span>
+      <input
+        type="number"
+        name={handle.props.name}
+        defaultValue={handle.props.value}
+        min="0.25"
+        step="0.25"
+        required
+      />
+    </label>
+  )
+}
