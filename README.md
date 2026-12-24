@@ -20,6 +20,12 @@ npm run dev
 
 ตรวจโค้ดด้วย `npm test` และ `npm run typecheck`
 
+## เว็บตัวอย่างบน GitHub Pages
+
+https://ffe111.github.io/PrintAnywhere/ เป็นไฟล์นิ่ง ใช้ UI ชุดเดียวกับเว็บจริง แต่การสั่งงานจำลองในเบราว์เซอร์ ไม่มีหน้าแอดมิน
+
+สร้างใหม่ด้วย `npm run demo:build` แล้วนำไฟล์ใน `tmp/demo` ขึ้น branch `gh-pages`
+
 ## เอกสาร
 
 - [`requirement/`](requirement/README.md): บรีฟงาน ราคา และไฟล์จากร้าน
