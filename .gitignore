@@ -20,3 +20,6 @@ coverage/
 Thumbs.db
 .vscode/
 .idea/
+
+# Payment QR / account info: เก็บในเครื่องเท่านั้น
+/requirement/resources/private/

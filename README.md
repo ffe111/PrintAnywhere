@@ -4,4 +4,4 @@
 
 **สถานะ:** กำลังสรุป requirement ยังไม่มีโค้ด
 
-- [Requirement](docs/requirements.md)
+เอกสารบรีฟงานทั้งหมดอยู่ใน [`requirement/`](requirement/README.md)
