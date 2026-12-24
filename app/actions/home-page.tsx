@@ -1,6 +1,6 @@
 import type { Handle } from 'remix/component'
 
-import { formatBaht, type PriceTable, type RateKey } from '../shared/pricing.ts'
+import { formatBaht, type BulkTier, type PriceTable } from '../shared/pricing.ts'
 import { SHOP } from '../shared/shop.ts'
 import { Document } from './document.tsx'
 import { OrderButton } from './public/order-button.tsx'
@@ -28,7 +28,12 @@ export function HomePage(handle: Handle<{ prices: PriceTable; now: Date }>) {
             <strong>{SHOP.name}</strong>
             <span>{SHOP.address} · เปิด 24 ชม.</span>
           </div>
-          <a href="#rates">ดูเรทราคา</a>
+          <a class="rates-link" href="#rates">
+            ดูเรทราคา
+          </a>
+          <a class="call" href={telHref(SHOP.phones[0])}>
+            โทร
+          </a>
         </header>
 
         <main>
@@ -44,22 +49,20 @@ export function HomePage(handle: Handle<{ prices: PriceTable; now: Date }>) {
 
           <section class="rates" id="rates" aria-labelledby="rates-title">
             <h2 id="rates-title">เรทราคาของร้าน</h2>
-            <RateSheets prices={prices} />
+            <Rates prices={prices} />
           </section>
         </main>
 
         <footer class="site-footer">
           <strong>{SHOP.name}</strong>
           <span>{SHOP.address}</span>
-          <span>
-            โทร.{' '}
-            {SHOP.phones.map((phone, index) => (
-              <span key={phone}>
-                {index > 0 && ', '}
-                <a href={`tel:${phone.replaceAll('-', '')}`}>{phone}</a>
-              </span>
+          <div class="phones">
+            {SHOP.phones.map((phone) => (
+              <a key={phone} href={telHref(phone)}>
+                โทร. {phone}
+              </a>
             ))}
-          </span>
+          </div>
         </footer>
 
         <a class="chat" href={SHOP.lineUrl} target="_blank" rel="noreferrer">
@@ -76,117 +79,148 @@ export function HomePage(handle: Handle<{ prices: PriceTable; now: Date }>) {
   }
 }
 
-type Row = [label: string, price: string]
+function telHref(phone: string) {
+  return `tel:${phone.replaceAll('-', '')}`
+}
 
-/** เรทราคาตามภาพ 3-6 ของร้าน ราคางานปริ้นมาจากตารางที่แอดมินแก้ได้ */
-function RateSheets(handle: Handle<{ prices: PriceTable }>) {
+/** โปรโมชันนำหน้า ราคาอื่นพับเป็นหมวด ราคางานปริ้นมาจากตารางที่แอดมินแก้ได้ */
+function Rates(handle: Handle<{ prices: PriceTable }>) {
   return () => {
     let { rates, a4Bulk, nightMinimum } = handle.props.prices
-    let perSheet = (label: string, rate: RateKey): Row => [label, `${formatBaht(rates[rate])} บาท`]
-    let printing = (paper: 'a4' | 'a5'): Row[] => [
-      perSheet('ขาวดำ', `${paper}-bw-single`),
-      perSheet('ขาวดำ หน้า-หลัง', `${paper}-bw-double`),
-      perSheet('สี', `${paper}-color-single`),
-      perSheet('สี หน้า-หลัง', `${paper}-color-double`),
+    let printing = (paper: 'a4' | 'a5') => [
+      rates[`${paper}-bw-single`],
+      rates[`${paper}-bw-double`],
+      rates[`${paper}-color-single`],
+      rates[`${paper}-color-double`],
     ]
-    let bulk = (tiers: PriceTable['a4Bulk']['bw']) =>
-      tiers.map((tier, index): Row => {
-        let next = tiers[index + 1]
-        let range = next ? `${tier.from}-${next.from - 1} ใบ` : `${tier.from} ใบขึ้นไป`
-        return [range, `${formatBaht(tier.price)} บาท`]
-      })
 
     return (
-      <div class="sheets">
-        <article class="sheet">
-          <RateTable title="ปริ้นเอกสาร A4" rows={printing('a4')} />
-          <RateTable
-            title="ปริ้นรูปภาพ"
-            rows={[
-              perSheet('4R (4x6 นิ้ว) 180 แกรม', 'photo-4r'),
-              perSheet('A4 180 แกรม', 'photo-a4'),
-            ]}
-          />
-          <RateTable
-            title="ถ่ายเอกสาร A4 (ที่ร้าน)"
-            rows={[
-              ['ขาวดำ', '2 บาท'],
-              ['ขาวดำ หน้า-หลัง', '3 บาท'],
-              ['สี', '5 บาท'],
-              ['สี หน้า-หลัง', '7 บาท'],
-            ]}
-          />
-          <p>ราคาต่อแผ่น</p>
-        </article>
+      <div class="rates-layout">
+        <div class="promo">
+          <h3>ยิ่งปริ้นเยอะ ยิ่งถูก</h3>
+          <p>ราคาต่อแผ่น A4 หน้าเดียว นับรวมทุกไฟล์</p>
+          <PriceSteps title="ขาวดำ" basePrice={rates['a4-bw-single']} tiers={a4Bulk.bw} />
+          <PriceSteps title="สี" basePrice={rates['a4-color-single']} tiers={a4Bulk.color} />
+        </div>
 
-        <article class="sheet">
-          <RateTable title="ปริ้นเอกสาร A5" rows={printing('a5')} />
-          <RateTable
-            title="เคลือบกระดาษ"
-            rows={[
-              ['A4', '20 บาท'],
-              ['A5', '15 บาท'],
-              ['บัตร', '10 บาท'],
-            ]}
-          />
-          <p>ราคาต่อแผ่น งานเคลือบและกระดาษอื่นๆ สั่งทาง LINE</p>
-          <p class="notice">
-            21:00-7:00 น. รับงานขั้นต่ำ {formatBaht(nightMinimum)} บาท
+        <div class="other-rates">
+          <details name="rates" open>
+            <summary>ปริ้นและถ่ายเอกสาร</summary>
+            <table>
+              <thead>
+                <tr>
+                  <td rowSpan={2}>บาท/แผ่น</td>
+                  <th scope="colgroup" colSpan={2}>
+                    ขาวดำ
+                  </th>
+                  <th scope="colgroup" colSpan={2}>
+                    สี
+                  </th>
+                </tr>
+                <tr>
+                  <th scope="col">หน้าเดียว</th>
+                  <th scope="col">หน้า-หลัง</th>
+                  <th scope="col">หน้าเดียว</th>
+                  <th scope="col">หน้า-หลัง</th>
+                </tr>
+              </thead>
+              <tbody>
+                <PriceRow label="ปริ้น A4" prices={printing('a4')} />
+                <PriceRow label="ปริ้น A5" prices={printing('a5')} />
+                <PriceRow label="ถ่าย A4*" prices={[2, 3, 5, 7]} />
+              </tbody>
+            </table>
+            <small>* ถ่ายเอกสารที่ร้านเท่านั้น</small>
+          </details>
+
+          <details name="rates">
+            <summary>ปริ้นรูปภาพ</summary>
+            <table>
+              <tbody>
+                <PriceRow label="4R (4x6 นิ้ว) 180 แกรม" prices={[rates['photo-4r']]} unit="บาท/แผ่น" />
+                <PriceRow label="A4 180 แกรม" prices={[rates['photo-a4']]} unit="บาท/แผ่น" />
+              </tbody>
+            </table>
+          </details>
+
+          <details name="rates">
+            <summary>รูปติดบัตร</summary>
+            <table>
+              <thead>
+                <tr>
+                  <td>บาท</td>
+                  <th scope="col">6 รูป</th>
+                  <th scope="col">12 รูป</th>
+                  <th scope="col">เพิ่มโหลละ</th>
+                </tr>
+              </thead>
+              <tbody>
+                <PriceRow label="1 นิ้ว" prices={[70, 90, 60]} />
+                <PriceRow label="1.5 นิ้ว" prices={[90, 110, 80]} />
+                <PriceRow label="2 นิ้ว" prices={[110, 130, 90]} />
+              </tbody>
+            </table>
+          </details>
+
+          <details name="rates">
+            <summary>เคลือบกระดาษ</summary>
+            <table>
+              <tbody>
+                <PriceRow label="A4" prices={[20]} unit="บาท/แผ่น" />
+                <PriceRow label="A5" prices={[15]} unit="บาท/แผ่น" />
+                <PriceRow label="บัตร" prices={[10]} unit="บาท/แผ่น" />
+              </tbody>
+            </table>
+          </details>
+
+          <p>
+            ราคา หรือกระดาษประเภทอื่น ๆ ให้สั่งผ่านทาง
+            <a href={SHOP.lineUrl} target="_blank" rel="noreferrer">
+              แชทไลน์
+            </a>
           </p>
-        </article>
-
-        <article class="sheet promo">
-          <h3>ยิ่งปริ้นเยอะยิ่งถูก</h3>
-          <RateTable title="A4 ขาวดำ" rows={bulk(a4Bulk.bw)} />
-          <RateTable title="A4 สี" rows={bulk(a4Bulk.color)} />
-          <p>ราคาต่อแผ่น สำหรับงานหน้าเดียว นับรวมทุกไฟล์ในออเดอร์</p>
-        </article>
-
-        <article class="sheet">
-          <h3>รูปติดบัตร</h3>
-          <RateTable
-            title="1 นิ้ว"
-            rows={[
-              ['6 รูป', '70 บาท'],
-              ['12 รูป', '90 บาท'],
-              ['โหลถัดไป', '+60 บาท'],
-            ]}
-          />
-          <RateTable
-            title="1.5 นิ้ว"
-            rows={[
-              ['6 รูป', '90 บาท'],
-              ['12 รูป', '110 บาท'],
-              ['โหลถัดไป', '+80 บาท'],
-            ]}
-          />
-          <RateTable
-            title="2 นิ้ว"
-            rows={[
-              ['6 รูป', '110 บาท'],
-              ['12 รูป', '130 บาท'],
-              ['โหลถัดไป', '+90 บาท'],
-            ]}
-          />
-          <p>สั่งรูปติดบัตรทาง LINE</p>
-        </article>
+          <p class="notice">21:00-7:00 น. รับงานขั้นต่ำ {formatBaht(nightMinimum)} บาท</p>
+        </div>
       </div>
     )
   }
 }
 
-function RateTable(handle: Handle<{ title: string; rows: Row[] }>) {
+/** ราคาต่อแผ่นที่ลดลงตามจำนวน เริ่มจากราคาปกติ */
+function PriceSteps(handle: Handle<{ title: string; basePrice: number; tiers: BulkTier[] }>) {
+  return () => {
+    let { title, basePrice, tiers } = handle.props
+    let steps = [{ from: 1, price: basePrice }, ...tiers]
+    return (
+      <div class="steps">
+        <h4>{title}</h4>
+        <ol>
+          {steps.map((step, index) => {
+            let next = steps[index + 1]
+            return (
+              <li key={step.from}>
+                <span>{next ? `${step.from}-${next.from - 1} ใบ` : `${step.from} ใบขึ้นไป`}</span>
+                <strong>{formatBaht(step.price)}</strong>
+                <small>บาท</small>
+              </li>
+            )
+          })}
+        </ol>
+      </div>
+    )
+  }
+}
+
+function PriceRow(handle: Handle<{ label: string; prices: number[]; unit?: string }>) {
   return () => (
-    <table>
-      <caption>{handle.props.title}</caption>
-      <tbody>
-        {handle.props.rows.map(([label, price]) => (
-          <tr key={label}>
-            <th scope="row">{label}</th>
-            <td>{price}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <tr>
+      <th scope="row">{handle.props.label}</th>
+      {handle.props.prices.map((price, index) => (
+        <td key={index}>
+          {formatBaht(price)}
+          {handle.props.unit && <small> {handle.props.unit}</small>}
+        </td>
+      ))}
+    </tr>
   )
 }
