@@ -1,0 +1,22 @@
+# Dependencies / build
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Customer files: ห้าม commit เอกสารหรือสลิปของลูกค้า
+/uploads/
+
+# Logs / OS / editor
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
