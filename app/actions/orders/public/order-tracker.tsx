@@ -17,6 +17,7 @@ import { SHOP } from '../../../shared/shop.ts'
 import { callApi, uploadForm } from '../../public/api.ts'
 import { CopyButton } from '../../public/copy-button.tsx'
 import { KrudProgress } from '../../public/krud.tsx'
+import { NightMate, type Mood } from '../../public/night-mate.tsx'
 import { QuoteTable, ReceiptHead } from '../../public/receipt.tsx'
 import { bangkokMinutes, skyAt } from '../../public/sky.ts'
 import { playStamp } from '../../public/sound.ts'
@@ -393,6 +394,7 @@ export const OrderTracker = clientEntry(
 
     return () => {
       let [title, detail] = headline(order)
+      let [mood, says] = nightMate(order)
       let current = STEP_OF[order.status]
       return (
         <main class="track">
@@ -420,9 +422,16 @@ export const OrderTracker = clientEntry(
                 ))}
               </ol>
             </div>
-            <div class="track-shop" aria-hidden="true">
-              <ShopFront printing={order.status === 'printing'} />
-              {stamped && <span class="sfx stamp">ปึ้ง!</span>}
+            <div class="track-shop">
+              <p class="mate-says">{says}</p>
+              <ShopFront printing={order.status === 'printing'}>
+                <NightMate mood={mood} />
+              </ShopFront>
+              {stamped && (
+                <span class="sfx stamp" aria-hidden="true">
+                  ปึ้ง!
+                </span>
+              )}
             </div>
             {order.status === 'delivering' && <Rider />}
           </section>
@@ -460,6 +469,26 @@ export const OrderTracker = clientEntry(
     }
   },
 )
+
+/** สีหน้าและคำพูดของพี่กะดึกในแต่ละขั้น ข้อมูลสำคัญอยู่ในหัวข้อหลักแล้ว */
+function nightMate(order: Order): [mood: Mood, says: string] {
+  switch (order.status) {
+    case 'awaiting_payment':
+      return ['awake', 'โอนแล้วแนบสลิปมาได้เลย พี่รออยู่']
+    case 'slip_review':
+      return ['awake', 'ได้รับแล้ว ขอดูสลิปแป๊บนะ']
+    case 'slip_rejected':
+      return ['worried', 'สลิปมีปัญหานิดหน่อย ช่วยส่งใหม่ที']
+    case 'printing':
+      return ['printing', 'กำลังปริ้นให้อยู่นะ']
+    case 'ready':
+      return ['happy', order.receive ? 'เสร็จแล้ว งานออกมาสวยเลย' : 'เสร็จแล้ว จะมารับหรือให้ไปส่งดี']
+    case 'delivering':
+      return ['happy', 'งานออกจากร้านแล้วนะ']
+    case 'done':
+      return ['asleep', 'ขอบคุณนะ พี่ขอพักแป๊บ']
+  }
+}
 
 function bookingOf(receive: Receive | null) {
   return receive && receive.method !== 'pickup' ? receive.booking : null

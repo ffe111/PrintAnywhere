@@ -87,6 +87,7 @@ export async function uploadForm<T>(
     status: 'awaiting_payment',
     customer: { name: String(form.get('name')), phone: String(form.get('phone')) },
     receive: null,
+    printed: [],
     files,
     quote: quote(files.flatMap((file) => file.jobs), DEFAULT_PRICES, createdAt),
     events: [{ at: createdAt.toISOString(), type: 'ordered' }],

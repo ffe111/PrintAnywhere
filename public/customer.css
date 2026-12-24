@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,600;0,700;1,900&display=swap');
-
 /* ธีมฝั่งลูกค้า ใช้ร่วมกันทุกหน้า: เส้นดำหนา เหลืองของร้าน และถนนตอนกลางคืน */
 :root {
   --cream: #fff9ea;
@@ -23,14 +21,6 @@ h2,
   font-family: Kanit, Prompt, sans-serif;
   font-weight: 700;
   line-height: 1.3;
-}
-
-.sfx {
-  font-family: Kanit, sans-serif;
-  font-style: italic;
-  font-weight: 900;
-  line-height: 1.1;
-  white-space: nowrap;
 }
 
 /* แถบบน */
@@ -238,83 +228,6 @@ input::-webkit-inner-spin-button {
 
 .copy:hover {
   background: var(--yellow-soft);
-}
-
-/* แถบครืดดด */
-.krud {
-  position: relative;
-  height: 72px;
-  border: 4px solid var(--ink);
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 6px 6px 0 var(--yellow);
-}
-
-.krud-track {
-  position: absolute;
-  inset: 0;
-  border-radius: 13px;
-  overflow: hidden;
-}
-
-.krud-fill {
-  display: flex;
-  align-items: center;
-  height: 100%;
-  background: var(--ink);
-  color: var(--yellow);
-  font-size: 43px;
-  overflow: hidden;
-}
-
-.krud-fill span {
-  padding: 0 0 4px 18px;
-}
-
-.krud-paper {
-  position: absolute;
-  top: 50%;
-  width: 46px;
-  height: 88px;
-  margin: -44px 0 0 -23px;
-  border: 4px solid var(--ink);
-  border-radius: 5px;
-  background: repeating-linear-gradient(#fff 0 9px, #b9bfc9 9px 12px) center 14px / 24px 52px
-    no-repeat #fff;
-  pointer-events: none;
-}
-
-.krud input {
-  position: absolute;
-  inset: -8px 0;
-  width: 100%;
-  height: calc(100% + 16px);
-  margin: 0;
-  opacity: 0;
-  cursor: ew-resize;
-}
-
-.krud:has(:focus-visible) {
-  outline: 3px solid var(--blue);
-  outline-offset: 6px;
-}
-
-.krud-progress .krud {
-  height: 50px;
-  margin: 6px 6px 12px 0;
-}
-
-.krud-progress .krud-fill {
-  font-size: 28px;
-  transition: width 200ms;
-}
-
-.krud-progress .krud-paper {
-  width: 34px;
-  height: 62px;
-  margin: -31px 0 0 -17px;
-  background-size: 16px 34px;
-  transition: left 200ms;
 }
 
 /* ปึ้ง! */

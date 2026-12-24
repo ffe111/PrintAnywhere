@@ -24,17 +24,39 @@ export function playFeed(intensity: number) {
 /** ปึ้ง: ตราประทับ */
 export function playStamp() {
   if (!audio) return
-  let start = audio.currentTime
-  let thump = audio.createOscillator()
-  let volume = audio.createGain()
-  thump.frequency.setValueAtTime(170, start)
-  thump.frequency.exponentialRampToValueAtTime(48, start + 0.16)
-  volume.gain.setValueAtTime(0.7, start)
-  volume.gain.exponentialRampToValueAtTime(0.001, start + 0.24)
-  thump.connect(volume).connect(audio.destination)
-  thump.start(start)
-  thump.stop(start + 0.25)
+  playTone(audio, 170, 48, 0, 0.22, 0.7)
   playNoise(audio, 0.06, 1800, 0.3)
+}
+
+/** ก๊อกๆ: มีงานเข้า */
+export function playKnock() {
+  if (!audio) return
+  for (let delay of [0, 0.17]) playTone(audio, 330, 110, delay, 0.1, 0.8)
+}
+
+/** แชะ: ติ๊กหนึ่งรายการ */
+export function playTick() {
+  if (audio) playTone(audio, 1200, 600, 0, 0.05, 0.3)
+}
+
+function playTone(
+  context: AudioContext,
+  from: number,
+  to: number,
+  delay: number,
+  seconds: number,
+  loudness: number,
+) {
+  let start = context.currentTime + delay
+  let tone = context.createOscillator()
+  let volume = context.createGain()
+  tone.frequency.setValueAtTime(from, start)
+  tone.frequency.exponentialRampToValueAtTime(to, start + seconds)
+  volume.gain.setValueAtTime(loudness, start)
+  volume.gain.exponentialRampToValueAtTime(0.001, start + seconds)
+  tone.connect(volume).connect(context.destination)
+  tone.start(start)
+  tone.stop(start + seconds)
 }
 
 function playNoise(context: AudioContext, seconds: number, frequency: number, loudness: number) {

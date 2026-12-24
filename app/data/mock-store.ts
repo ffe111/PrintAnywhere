@@ -7,6 +7,7 @@ import {
   canSubmitSlip,
   describeReceive,
   nextStatus,
+  undoStatus,
   type Order,
   type OrderEvent,
   type PrintFile,
@@ -53,6 +54,7 @@ export function createMockStore(): MockStore {
         prices,
         at,
       ),
+      printed: [],
       events: [
         { at: at.toISOString(), type: 'ordered' },
         { at: new Date(at.getTime() + 60_000).toISOString(), type: 'slip_uploaded' },
@@ -149,6 +151,7 @@ export function createMockStore(): MockStore {
           jobs,
         })),
         quote,
+        printed: [],
         events: [{ at: createdAt.toISOString(), type: 'ordered' }],
       }
       files.forEach(({ file }, index) => uploads.set(`${order.id}/f${index + 1}`, file))
@@ -193,6 +196,21 @@ export function createMockStore(): MockStore {
       let order = find(id)
       if (!order || order.status !== from || !nextStatus(order)) return null
       applyAdvance(order)
+      return structuredClone(order)
+    },
+    async undo(id, eventAt) {
+      let order = find(id)
+      let previous = order && undoStatus(order)
+      if (!order || !previous || order.events.at(-1)!.at !== eventAt) return null
+      order.status = previous
+      log(order, 'undone')
+      return structuredClone(order)
+    },
+    async markPrinted(id, job, printed) {
+      let order = find(id)
+      if (order?.status !== 'printing') return null
+      order.printed = order.printed.filter((other) => other !== job)
+      if (printed) order.printed.push(job)
       return structuredClone(order)
     },
     async readFile(orderId, fileId) {

@@ -7,7 +7,7 @@
 1. สร้างตัวที่ implement `ShopStore` ใน [`app/data/store.ts`](../app/data/store.ts)
 2. เปลี่ยน `export const store` ในไฟล์เดียวกันให้ใช้ตัวใหม่
 3. เพิ่มการล็อกอินและตรวจสิทธิ์ให้ `/admin` และ `/api/admin` ทุกเส้นทาง (ตอนนี้**ใครก็เข้าได้**)
-4. ลบของจำลอง: `app/data/mock-store.ts`, `app/data/sample-photo.jpg`, `app/actions/api/mock/`, `mockApi` ใน `app/routes.ts` และ `app/router.ts`, และแถบ `mock-bar` กับปุ่มจำลองสลิปใน `order-desk.tsx`
+4. ลบของจำลอง: `app/data/mock-store.ts`, `app/data/sample-photo.jpg`, `app/actions/api/mock/`, `mockApi` ใน `app/routes.ts` และ `app/router.ts`, และส่วน `mock-tools` กับปุ่มจำลองสลิปใน `order-desk.tsx`
 
 ## ไฟล์ที่สองฝั่งใช้ร่วมกัน
 
@@ -45,12 +45,17 @@
 | GET | `/api/admin/orders` | | `Order[]` ใหม่สุดก่อน |
 | POST | `/api/admin/orders/:orderId/slip-review` | `{ approved: true }` หรือ `{ approved: false, reason }` | `Order` |
 | POST | `/api/admin/orders/:orderId/advance` | `{ from }` สถานะที่แอดมินเห็นอยู่ | `Order` |
+| POST | `/api/admin/orders/:orderId/undo` | `{ eventAt }` เวลาของเหตุการณ์ที่จะย้อน | `Order` |
+| PUT | `/api/admin/orders/:orderId/printed` | `{ job, printed }` โดย `job` มาจาก `jobKey()` | `Order` |
 | GET | `/api/admin/orders/:orderId/files/:fileId` | | ไฟล์ (เติม `?download` เพื่อดาวน์โหลด) |
 | GET | `/api/admin/orders/:orderId/slip` | | ภาพสลิปล่าสุด |
 | PUT | `/api/admin/prices` | `PriceTable` | `PriceTable` |
 
 - ผิดพลาดตอบ `{ message }` เป็นภาษาไทย หน้าจอนำไปแสดงตรงๆ: 400 ข้อมูลไม่ถูกต้อง, 404 ไม่พบ, 409 สถานะเปลี่ยนไปแล้ว
 - `reviewSlip` และ `advance` ต้องเช็คสถานะและบันทึกในคำสั่งเดียวกัน เพื่อกันแอดมินสองคนกดพร้อมกัน
+- `undo` ย้อนได้เฉพาะเมื่อเหตุการณ์ล่าสุดยังเป็นของร้านและตรงกับ `eventAt` ไม่ลบประวัติเดิม แต่เพิ่มเหตุการณ์ `undone`
+- `Order.printed` จำว่ารายการพิมพ์ไหนปริ้นแล้ว หน้าจอกันไม่ให้กดปริ้นครบถ้ายังติ๊กไม่หมด
+- เวลารอในคิวคำนวณจาก `Order.events` เกณฑ์สีแดงอยู่ใน [`queue.ts`](../app/actions/admin/public/queue.ts)
 - หน้าจอดึงรายการใหม่ทุก 3 วินาที ออเดอร์ที่เพิ่งเข้าสถานะ `slip_review` จะเด้งแจ้งเตือนและมีเสียง
 
 ## ลำดับสถานะ

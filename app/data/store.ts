@@ -26,6 +26,10 @@ export interface ShopStore {
   reviewSlip(id: string, review: { approved: true } | { approved: false; reason: string }): Promise<Order | null>
   /** เลื่อนไปสถานะถัดไป คืน null ถ้าสถานะปัจจุบันไม่ตรงกับ from */
   advance(id: string, from: OrderStatus): Promise<Order | null>
+  /** ย้อนการกระทำล่าสุดของร้าน คืน null ถ้ามีเหตุการณ์ใหม่กว่า eventAt แล้ว */
+  undo(id: string, eventAt: string): Promise<Order | null>
+  /** จำว่ารายการพิมพ์ (jobKey) ปริ้นแล้วหรือยัง คืน null ถ้าไม่ได้อยู่ในขั้นปริ้น */
+  markPrinted(id: string, job: string, printed: boolean): Promise<Order | null>
   /** ไฟล์งานของลูกค้า */
   readFile(orderId: string, fileId: string): Promise<File | null>
   /** ภาพสลิปล่าสุด */

@@ -1,4 +1,4 @@
-import type { Handle } from 'remix/component'
+import type { Handle, RemixNode } from 'remix/component'
 
 export function Sky(handle: Handle<{ sunUp: boolean }>) {
   return () => (
@@ -11,11 +11,11 @@ export function Sky(handle: Handle<{ sunUp: boolean }>) {
   )
 }
 
-/** หน้าร้านของเรา ไฟเปิดเสมอ */
-export function ShopFront(handle: Handle<{ printing: boolean }>) {
+/** หน้าร้านของเรา ไฟเปิดเสมอ ใส่ children เพื่อเปลี่ยนสิ่งที่อยู่ในร้าน */
+export function ShopFront(handle: Handle<{ printing: boolean; children?: RemixNode }>) {
   let clipId = `${handle.id}-slot`
   return () => {
-    let { printing } = handle.props
+    let { printing, children } = handle.props
     return (
       <div class="our-shop" data-printing={printing ? 'true' : undefined} aria-hidden="true">
         <div class="our-sign">
@@ -25,6 +25,7 @@ export function ShopFront(handle: Handle<{ printing: boolean }>) {
         </div>
         <div class="awning" />
         <div class="our-window">
+          {children ?? (
           <svg viewBox="0 0 176 132">
             <rect x="36" y="10" width="104" height="20" rx="5" fill="#17181a" />
             <rect x="18" y="30" width="140" height="56" rx="9" fill="#fff" stroke="#17181a" stroke-width="5" />
@@ -41,6 +42,7 @@ export function ShopFront(handle: Handle<{ printing: boolean }>) {
             </g>
             <rect x="42" y="69" width="92" height="8" rx="4" fill="#17181a" />
           </svg>
+          )}
         </div>
         {printing && <div class="sfx printing-sound">ครืดด</div>}
       </div>

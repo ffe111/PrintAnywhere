@@ -2,7 +2,7 @@ import { createController } from 'remix/router'
 
 import { store } from '../../../data/store.ts'
 import { routes } from '../../../routes.ts'
-import type { OrderStatus } from '../../../shared/order.ts'
+import { jobKey, type OrderStatus } from '../../../shared/order.ts'
 import { RATE_KEYS, type PriceTable } from '../../../shared/pricing.ts'
 import { failure, json, readJson } from '../responses.ts'
 
@@ -38,6 +38,33 @@ export default createController(routes.adminApi, {
       if (!(await store.getOrder(orderId))) return failure('ไม่พบออเดอร์นี้', 404)
       let order = await store.advance(orderId, body.from as OrderStatus)
       return order ? json(order) : failure('สถานะหรือวิธีรับของออเดอร์นี้เปลี่ยนไปแล้ว', 409)
+    },
+
+    async undo(context) {
+      let body = await readJson(context.request)
+      if (typeof body?.eventAt !== 'string') return failure('ต้องระบุเหตุการณ์ที่จะย้อน', 400)
+
+      let { orderId } = context.params
+      if (!(await store.getOrder(orderId))) return failure('ไม่พบออเดอร์นี้', 404)
+      let order = await store.undo(orderId, body.eventAt)
+      return order ? json(order) : failure('ย้อนไม่ได้แล้ว ออเดอร์นี้มีความเคลื่อนไหวใหม่', 409)
+    },
+
+    async printed(context) {
+      let body = await readJson(context.request)
+      let { orderId } = context.params
+      let order = await store.getOrder(orderId)
+      if (!order) return failure('ไม่พบออเดอร์นี้', 404)
+      let jobs = order.files.flatMap((file) => file.jobs.map((_, index) => jobKey(file.id, index)))
+      if (
+        typeof body?.job !== 'string' ||
+        !jobs.includes(body.job) ||
+        typeof body.printed !== 'boolean'
+      ) {
+        return failure('ไม่พบรายการพิมพ์นี้', 400)
+      }
+      order = await store.markPrinted(orderId, body.job, body.printed)
+      return order ? json(order) : failure('ออเดอร์นี้ไม่ได้อยู่ในขั้นปริ้นแล้ว', 409)
     },
 
     async file(context) {
