@@ -33,7 +33,8 @@ Refer to `./.agents/skills/remix/SKILL.md` for the full Remix mental model and h
 - Put top-level route actions in `app/actions/controller.tsx`; add `app/actions/<route-key>/controller.tsx` for nested route maps. `app/actions/controller.test.ts` is the root controller's router smoke test
 - `app/actions/document.tsx` renders the shared HTML shell (`<ImportMap>`, preloads, browser entry script) — keep and reuse across pages
 - `app/actions/public/entry.ts` boots the browser hydration runtime — keep it; put browser-hydrated components under `app/**/public/`
-- `app/actions/home-page.tsx` is the customer home page; `app/actions/public/order-flow.tsx` is the order modal (upload, preview, settings, summary)
+- `app/actions/home-page.tsx` is the customer home page; `app/actions/public/order-flow.tsx` is the order modal (upload, preview, settings, summary, contact)
+- `app/actions/orders/` is the payment and tracking page reached by the order token
 - `app/shared/` holds the order and pricing contract used by both server and browser; keep secrets out of it
 - `app/data/store.ts` defines the backend interface; see `requirement/backend-handoff.md`
 - `app/assets.ts` owns the server-side asset pipeline used by the asset route and render middleware

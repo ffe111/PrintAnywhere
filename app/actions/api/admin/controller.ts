@@ -4,6 +4,7 @@ import { store } from '../../../data/store.ts'
 import { routes } from '../../../routes.ts'
 import type { OrderStatus } from '../../../shared/order.ts'
 import { RATE_KEYS, type PriceTable } from '../../../shared/pricing.ts'
+import { failure, json, readJson } from '../responses.ts'
 
 // ยังไม่มีการตรวจสิทธิ์ ต้องเพิ่มก่อนใช้งานจริง
 export default createController(routes.adminApi, {
@@ -36,7 +37,7 @@ export default createController(routes.adminApi, {
       let { orderId } = context.params
       if (!(await store.getOrder(orderId))) return failure('ไม่พบออเดอร์นี้', 404)
       let order = await store.advance(orderId, body.from as OrderStatus)
-      return order ? json(order) : failure('สถานะออเดอร์เปลี่ยนไปแล้ว', 409)
+      return order ? json(order) : failure('สถานะหรือวิธีรับของออเดอร์นี้เปลี่ยนไปแล้ว', 409)
     },
 
     async file(context) {
@@ -56,14 +57,6 @@ export default createController(routes.adminApi, {
   },
 })
 
-function json(data: unknown) {
-  return Response.json(data, { headers: { 'Cache-Control': 'no-store' } })
-}
-
-function failure(message: string, status: number) {
-  return Response.json({ message }, { status })
-}
-
 function notFound() {
   return new Response('Not Found', { status: 404 })
 }
@@ -77,15 +70,6 @@ function sendFile(file: File, download: boolean) {
       'X-Content-Type-Options': 'nosniff',
     },
   })
-}
-
-async function readJson(request: Request): Promise<Record<string, unknown> | null> {
-  try {
-    let body = await request.json()
-    return body && typeof body === 'object' ? body : null
-  } catch {
-    return null
-  }
 }
 
 function parsePrices(body: Record<string, unknown> | null): PriceTable | null {

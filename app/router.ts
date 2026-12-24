@@ -6,6 +6,7 @@ import { staticFiles } from 'remix/middleware/static'
 import adminController from './actions/admin/controller.tsx'
 import adminApiController from './actions/api/admin/controller.ts'
 import mockApiController from './actions/api/mock/controller.ts'
+import orderApiController from './actions/api/orders/controller.ts'
 import controller from './actions/controller.tsx'
 import { assets, loadScriptEntry } from './assets.ts'
 import { routes } from './routes.ts'
@@ -35,4 +36,5 @@ declare module 'remix' {
 router.map(routes, controller)
 router.map(routes.admin, adminController)
 router.map(routes.adminApi, adminApiController)
+router.map(routes.orderApi, orderApiController)
 router.map(routes.mockApi, mockApiController)

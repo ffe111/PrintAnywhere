@@ -65,7 +65,8 @@ b {
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -91,7 +92,10 @@ a {
 input[type='text'],
 input[type='password'],
 input[type='search'],
-input[type='number'] {
+input[type='number'],
+input[type='tel'],
+input[type='url'],
+textarea {
   width: 100%;
   min-height: 42px;
   padding: 8px 12px;
@@ -135,4 +139,30 @@ input[type='number'] {
 
 .button.danger:hover {
   background: #a51d24;
+}
+
+.copy {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--ground);
+  font-size: 13px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.form-error {
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fbe3e4;
+  color: #8f1a20;
+  font-weight: 500;
 }

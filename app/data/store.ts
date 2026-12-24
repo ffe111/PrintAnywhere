@@ -1,10 +1,25 @@
-import type { Order, OrderStatus } from '../shared/order.ts'
-import type { PriceTable } from '../shared/pricing.ts'
+import type { Order, OrderStatus, Receive } from '../shared/order.ts'
+import type { PriceTable, PrintJob, Quote } from '../shared/pricing.ts'
 import { createMockStore } from './mock-store.ts'
 
-/** ทุกอย่างที่หน้าแอดมินต้องใช้จากหลังบ้าน */
+export interface NewOrder {
+  customer: Order['customer']
+  files: { file: File; pages: number; jobs: PrintJob[] }[]
+  quote: Quote
+  createdAt: Date
+}
+
+/** ทุกอย่างที่หน้าเว็บต้องใช้จากหลังบ้าน */
 export interface ShopStore {
-  /** ใหม่สุดก่อน */
+  /** สร้างออเดอร์ที่รอชำระเงิน พร้อมเลขออเดอร์และรหัสลิงก์ติดตาม */
+  createOrder(order: NewOrder): Promise<Order>
+  getOrderByToken(token: string): Promise<Order | null>
+  /** คืน null ถ้าสถานะปัจจุบันรับสลิปไม่ได้ */
+  submitSlip(token: string, slip: File): Promise<Order | null>
+  /** คืน null ถ้าเลยขั้นที่เลือกวิธีรับได้แล้ว */
+  chooseReceive(token: string, receive: Receive): Promise<Order | null>
+
+  /** ออเดอร์ที่แนบสลิปแล้ว ใหม่สุดก่อน */
   listOrders(): Promise<Order[]>
   getOrder(id: string): Promise<Order | null>
   /** คืน null ถ้าออเดอร์ไม่ได้อยู่ในขั้นรอตรวจสลิปแล้ว */

@@ -20,7 +20,18 @@ body {
   border-radius: 50%;
 }
 
-.site-header div {
+.site-header .brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-right: auto;
+  padding: 0;
+  color: #fff;
+  text-decoration: none;
+  white-space: normal;
+}
+
+.brand span {
   display: grid;
   line-height: 1.4;
 }
@@ -29,7 +40,7 @@ body {
   font-size: 17px;
 }
 
-.site-header span {
+.site-header small {
   color: #c9ced6;
   font-size: 14px;
 }
@@ -38,10 +49,6 @@ body {
   padding: 10px 0;
   color: var(--yellow);
   white-space: nowrap;
-}
-
-.site-header .rates-link {
-  margin-left: auto;
 }
 
 .site-header .call {
@@ -617,16 +624,12 @@ body {
     font-size: 15px;
   }
 
-  .site-header span {
+  .site-header small {
     font-size: 13px;
   }
 
   .site-header .rates-link {
     display: none;
-  }
-
-  .site-header .call {
-    margin-left: auto;
   }
 
   .order {

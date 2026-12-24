@@ -5,8 +5,13 @@ import { isPhoto } from './sheets.ts'
 
 export const MAX_FILES = 50
 export const MAX_FILE_MB = 50
+export const MAX_ORDER_MB = 300
+export const MAX_SLIP_MB = 10
+export const MAX_COPIES = 999
 
 export type OrderStatus =
+  /** ยังไม่แนบสลิป ร้านยังไม่เห็นออเดอร์นี้ */
+  | 'awaiting_payment'
   | 'slip_review'
   | 'slip_rejected'
   | 'printing'
@@ -33,19 +38,23 @@ export interface OrderEvent {
     | 'slip_uploaded'
     | 'slip_approved'
     | 'slip_rejected'
+    | 'receive_chosen'
     | 'printed'
     | 'rider_called'
     | 'completed'
-  /** เหตุผล เมื่อสลิปไม่ผ่าน */
+  /** เหตุผลเมื่อสลิปไม่ผ่าน หรือวิธีรับที่ลูกค้าเลือก */
   note?: string
 }
 
 export interface Order {
   id: string
+  /** รหัสในลิงก์ติดตาม ใครมีลิงก์ก็เปิดออเดอร์ได้ จึงต้องเดาไม่ได้ */
+  token: string
   createdAt: string
   status: OrderStatus
   customer: { name: string; phone: string }
-  receive: Receive
+  /** null จนกว่าลูกค้าจะเลือกหลังจ่ายเงิน */
+  receive: Receive | null
   files: PrintFile[]
   /** ราคา ณ เวลาที่สั่ง ไม่เปลี่ยนตามการแก้ราคาภายหลัง */
   quote: Quote
@@ -63,6 +72,15 @@ export const PAPER_LABELS: Record<Paper, string> = {
   a5: 'A5',
   'photo-4r': 'โฟโต้ 4R',
   'photo-a4': 'โฟโต้ A4',
+}
+
+/** ลูกค้าเลือกหรือเปลี่ยนวิธีรับได้หลังแนบสลิป จนกว่าร้านจะส่งมอบงาน */
+export function canChooseReceive(status: OrderStatus): boolean {
+  return ['slip_review', 'slip_rejected', 'printing', 'ready'].includes(status)
+}
+
+export function canSubmitSlip(status: OrderStatus): boolean {
+  return status === 'awaiting_payment' || status === 'slip_rejected'
 }
 
 export function describeJob(job: PrintJob): string {
@@ -83,6 +101,7 @@ export function nextStatus(order: Order): OrderStatus | null {
     case 'printing':
       return 'ready'
     case 'ready':
+      if (!order.receive) return null
       return order.receive.method === 'pickup' ? 'done' : 'delivering'
     case 'delivering':
       return 'done'

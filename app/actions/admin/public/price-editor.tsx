@@ -2,7 +2,7 @@ import { clientEntry, on, type Handle } from 'remix/component'
 
 import { routes } from '../../../routes.ts'
 import { RATE_KEYS, RATE_LABELS, type PriceTable } from '../../../shared/pricing.ts'
-import { callApi } from './api.ts'
+import { callApi } from '../../public/api.ts'
 
 export const PriceEditor = clientEntry(
   import.meta.url,

@@ -10,12 +10,13 @@ import {
   type OrderStatus,
 } from '../../../shared/order.ts'
 import { formatBaht, RATE_LABELS, sheetCount } from '../../../shared/pricing.ts'
-import { callApi } from './api.ts'
+import { callApi } from '../../public/api.ts'
+import { CopyButton } from '../../public/copy-button.tsx'
 
 const POLL_MS = 3000
 const TOAST_MS = 8000
 
-const STATUS_LABELS: Record<OrderStatus, string> = {
+const STATUS_LABELS: Record<Exclude<OrderStatus, 'awaiting_payment'>, string> = {
   slip_review: 'รอตรวจสลิป',
   slip_rejected: 'รอสลิปใหม่',
   printing: 'กำลังปริ้น',
@@ -29,7 +30,11 @@ const FILTERS: { id: string; label: string; statuses: OrderStatus[] }[] = [
   { id: 'printing', label: 'ปริ้น', statuses: ['printing'] },
   { id: 'handover', label: 'รับ/ส่ง', statuses: ['ready', 'delivering'] },
   { id: 'done', label: 'เสร็จ', statuses: ['done'] },
-  { id: 'all', label: 'ทั้งหมด', statuses: Object.keys(STATUS_LABELS) as OrderStatus[] },
+  {
+    id: 'all',
+    label: 'ทั้งหมด',
+    statuses: ['slip_review', 'slip_rejected', 'printing', 'ready', 'delivering', 'done'],
+  },
 ]
 
 const REJECT_REASONS = ['ยอดเงินไม่ตรง', 'ภาพสลิปไม่ชัด', 'บัญชีปลายทางไม่ถูกต้อง', 'สลิปซ้ำ']
@@ -199,15 +204,18 @@ export const OrderDesk = clientEntry(
           </>
         )
       }
+      if (order.status === 'ready' && !order.receive) {
+        return <p>ลูกค้ายังไม่เลือกวิธีรับ โทรถามหรือส่งลิงก์ติดตามให้ลูกค้าเลือก</p>
+      }
       if (!nextStatus(order)) return <p>ออเดอร์นี้เสร็จสิ้นแล้ว</p>
 
-      let rider = RECEIVE_LABELS[order.receive.method]
+      let rider = receiveLabel(order)
       let [hint, label] =
         order.status === 'printing'
           ? ['ปริ้นงานตามใบงาน แล้วกดเมื่อเสร็จ', 'ปริ้นเสร็จแล้ว']
           : order.status === 'delivering'
             ? [`${rider} กำลังไปส่ง`, 'ส่งถึงลูกค้าแล้ว']
-            : order.receive.method === 'pickup'
+            : order.receive?.method === 'pickup'
               ? ['รอลูกค้ามารับที่ร้าน', 'ลูกค้ารับแล้ว']
               : [`เรียกรถในแอป ${rider} แล้วกดยืนยัน`, `เรียก ${rider} แล้ว`]
       return (
@@ -339,11 +347,12 @@ export const OrderDesk = clientEntry(
                           <time dateTime={order.createdAt}>{formatTime(order.createdAt)}</time>
                         </span>
                         <span class="row-detail">
-                          {order.id} · {totalSheets(order)} แผ่น · {RECEIVE_LABELS[order.receive.method]}
+                          {order.id} · {totalSheets(order)} แผ่น ·{' '}
+                          {order.receive ? receiveLabel(order) : <b>ยังไม่เลือกวิธีรับ</b>}
                         </span>
                         <span class="row-bottom">
                           <span class="status" data-status={order.status}>
-                            {STATUS_LABELS[order.status]}
+                            {statusLabel(order)}
                           </span>
                           <span>{formatBaht(order.quote.total)} บาท</span>
                         </span>
@@ -370,7 +379,7 @@ export const OrderDesk = clientEntry(
                       <span>{selected.id}</span>
                     </div>
                     <span class="status" data-status={selected.status}>
-                      {STATUS_LABELS[selected.status]}
+                      {statusLabel(selected)}
                     </span>
                   </header>
                   <ol class="messages">
@@ -493,6 +502,17 @@ function Message(handle: Handle<{ order: Order; event: OrderEvent; index: number
       )
     }
 
+    if (event.type === 'receive_chosen') {
+      return (
+        <li class="message customer" mix={scrollToLatest}>
+          <div class="bubble">
+            <p>เลือกวิธีรับ: {event.note}</p>
+          </div>
+          {time}
+        </li>
+      )
+    }
+
     if (event.type === 'slip_uploaded') {
       // หลังบ้านเก็บเฉพาะสลิปล่าสุด จึงแสดงภาพเฉพาะครั้งล่าสุด
       let isLatest = order.events.findLastIndex((other) => other.type === 'slip_uploaded') === index
@@ -522,8 +542,8 @@ function Message(handle: Handle<{ order: Order; event: OrderEvent; index: number
       slip_approved: 'สลิปถูกต้อง เริ่มปริ้นงาน',
       slip_rejected: `สลิปไม่ผ่าน: ${event.note}`,
       printed: 'ปริ้นเสร็จแล้ว',
-      rider_called: `เรียก ${RECEIVE_LABELS[order.receive.method]} แล้ว`,
-      completed: order.receive.method === 'pickup' ? 'ลูกค้ารับงานแล้ว' : 'ส่งถึงลูกค้าแล้ว',
+      rider_called: `เรียก ${receiveLabel(order)} แล้ว`,
+      completed: order.receive?.method === 'pickup' ? 'ลูกค้ารับงานแล้ว' : 'ส่งถึงลูกค้าแล้ว',
     }[event.type]
     return (
       <li class="message shop" mix={scrollToLatest}>
@@ -593,7 +613,7 @@ function JobTicket(handle: Handle<{ order: Order }>) {
         </section>
 
         <section>
-          <h3>{RECEIVE_LABELS[receive.method]}</h3>
+          <h3>{receive ? receiveLabel(order) : 'ยังไม่เลือกวิธีรับ'}</h3>
           <dl>
             <dt>ชื่อ</dt>
             <dd>{order.customer.name}</dd>
@@ -601,18 +621,29 @@ function JobTicket(handle: Handle<{ order: Order }>) {
             <dd>
               {order.customer.phone} <CopyButton text={order.customer.phone} label="เบอร์โทร" />
             </dd>
-            {receive.method !== 'pickup' && (
+            <dt>ลิงก์ลูกค้า</dt>
+            <dd>
+              <CopyButton
+                text={() => new URL(routes.order.href({ token: order.token }), location.href).href}
+                label="ลิงก์ติดตามออเดอร์"
+              />
+            </dd>
+            {receive && receive.method !== 'pickup' && (
               <>
                 <dt>ที่อยู่</dt>
                 <dd>
                   {receive.address} <CopyButton text={receive.address} label="ที่อยู่" />
                 </dd>
-                <dt>แผนที่</dt>
-                <dd>
-                  <a href={receive.mapUrl} target="_blank" rel="noreferrer">
-                    เปิดแผนที่
-                  </a>
-                </dd>
+                {receive.mapUrl && (
+                  <>
+                    <dt>แผนที่</dt>
+                    <dd>
+                      <a href={receive.mapUrl} target="_blank" rel="noreferrer">
+                        เปิดแผนที่
+                      </a>
+                    </dd>
+                  </>
+                )}
                 {receive.riderNote && (
                   <>
                     <dt>ถึงไรเดอร์</dt>
@@ -622,8 +653,8 @@ function JobTicket(handle: Handle<{ order: Order }>) {
               </>
             )}
           </dl>
-          {receive.method !== 'pickup' && (
-            <p class="fee-note">ค่าส่งแยกในแอป {RECEIVE_LABELS[receive.method]}</p>
+          {receive && receive.method !== 'pickup' && (
+            <p class="fee-note">ค่าส่งแยกในแอป {receiveLabel(order)}</p>
           )}
         </section>
       </aside>
@@ -631,31 +662,13 @@ function JobTicket(handle: Handle<{ order: Order }>) {
   }
 }
 
-function CopyButton(handle: Handle<{ text: string; label: string }>) {
-  let result = ''
-  return () => (
-    <button
-      type="button"
-      class="copy"
-      aria-label={result || `คัดลอก${handle.props.label}`}
-      mix={on('click', async (_event, signal) => {
-        try {
-          await navigator.clipboard.writeText(handle.props.text)
-          result = 'คัดลอกแล้ว'
-        } catch {
-          result = 'คัดลอกไม่ได้'
-        }
-        if (signal.aborted) return
-        handle.update()
-        await new Promise((resolve) => setTimeout(resolve, 1500))
-        if (signal.aborted) return
-        result = ''
-        handle.update()
-      })}
-    >
-      {result || 'คัดลอก'}
-    </button>
-  )
+function statusLabel({ status }: Order): string {
+  // ออเดอร์ที่ยังไม่จ่ายไม่ถูกส่งมาหน้านี้
+  return status === 'awaiting_payment' ? '' : STATUS_LABELS[status]
+}
+
+function receiveLabel(order: Order): string {
+  return order.receive ? RECEIVE_LABELS[order.receive.method] : ''
 }
 
 function totalSheets(order: Order): number {

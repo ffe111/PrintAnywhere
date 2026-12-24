@@ -2,6 +2,7 @@
 
 import type * as PdfJs from 'pdfjs-dist'
 
+import { detectFileType } from '../../shared/file-type.ts'
 import { MAX_FILE_MB } from '../../shared/order.ts'
 
 export interface PrintDocument {
@@ -18,13 +19,9 @@ export async function openDocument(file: File): Promise<PrintDocument> {
   if (file.size > MAX_FILE_MB * 1024 * 1024) {
     throw new UnreadableFile(`ไฟล์ใหญ่เกิน ${MAX_FILE_MB} MB`)
   }
-  // ดูจากเนื้อไฟล์ เพราะนามสกุลอาจไม่ตรงกับของจริง
-  let head = new Uint8Array(await file.slice(0, 1024).arrayBuffer())
-  if (new TextDecoder('latin1').decode(head).includes('%PDF-')) return openPdf(file)
-
-  let isJpeg = head[0] === 0xff && head[1] === 0xd8
-  let isPng = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47
-  if (isJpeg || isPng) return openImage(file)
+  let type = await detectFileType(file)
+  if (type === 'application/pdf') return openPdf(file)
+  if (type) return openImage(file)
 
   throw new UnreadableFile(
     /\.(docx?|pptx?|xlsx?)$/i.test(file.name)

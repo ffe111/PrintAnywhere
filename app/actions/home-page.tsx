@@ -5,6 +5,7 @@ import { SHOP } from '../shared/shop.ts'
 import { Document } from './document.tsx'
 import { OrderFlow } from './public/order-flow.tsx'
 import { PriceCalculator } from './public/price-calculator.tsx'
+import { ChatButton, SiteHeader, telHref } from './site-header.tsx'
 
 export function HomePage(handle: Handle<{ prices: PriceTable; now: Date }>) {
   return () => {
@@ -23,19 +24,7 @@ export function HomePage(handle: Handle<{ prices: PriceTable; now: Date }>) {
           </>
         }
       >
-        <header class="site-header">
-          <img src="/logo.png" alt="" width={48} height={48} />
-          <div>
-            <strong>{SHOP.name}</strong>
-            <span>{SHOP.address} · เปิด 24 ชม.</span>
-          </div>
-          <a class="rates-link" href="#rates">
-            ดูเรทราคา
-          </a>
-          <a class="call" href={telHref(SHOP.phones[0])}>
-            โทร
-          </a>
-        </header>
+        <SiteHeader showRates />
 
         <main>
           <section class="estimate" aria-labelledby="estimate-title">
@@ -66,22 +55,10 @@ export function HomePage(handle: Handle<{ prices: PriceTable; now: Date }>) {
           </div>
         </footer>
 
-        <a class="chat" href={SHOP.lineUrl} target="_blank" rel="noreferrer">
-          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M12 3C6.5 3 2 6.6 2 11c0 2.5 1.5 4.8 3.800 6.2L5 21l4.3-2.3c.9.2 1.8.3 2.7.3 5.5 0 10-3.6 10-8s-4.500-8-10-8Z"
-            />
-          </svg>
-          <span>แชทกับร้าน</span>
-        </a>
+        <ChatButton />
       </Document>
     )
   }
-}
-
-function telHref(phone: string) {
-  return `tel:${phone.replaceAll('-', '')}`
 }
 
 /** โปรโมชันนำหน้า ราคาอื่นพับเป็นหมวด ราคางานปริ้นมาจากตารางที่แอดมินแก้ได้ */

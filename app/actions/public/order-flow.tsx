@@ -1,21 +1,29 @@
 import { clientEntry, on, ref, type Handle } from 'remix/component'
 
-import { describeJob, MAX_FILE_MB, MAX_FILES, PAPER_LABELS } from '../../shared/order.ts'
+import { routes } from '../../routes.ts'
+import {
+  describeJob,
+  MAX_COPIES,
+  MAX_FILE_MB,
+  MAX_FILES,
+  MAX_ORDER_MB,
+  PAPER_LABELS,
+} from '../../shared/order.ts'
 import { formatBaht, quote, sheetCount, type Paper, type PriceTable } from '../../shared/pricing.ts'
 import { effectiveSettings, isPhoto, toJobs, toSheets, type PageSettings } from '../../shared/sheets.ts'
 import { SHOP } from '../../shared/shop.ts'
+import { uploadForm } from './api.ts'
 import { PagePreview } from './page-preview.tsx'
 import { printChoice } from './print-choice.ts'
 import { openDocument, UnreadableFile, type PrintDocument } from './print-document.ts'
 import { QuoteTable, ReceiptHead } from './receipt.tsx'
 
-const MAX_COPIES = 999
 const PAPERS: Paper[] = ['a4', 'a5', 'photo-4r', 'photo-a4']
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png'
 
 interface UploadedFile {
   id: number
-  name: string
+  file: File
   document: PrintDocument
   /** การตั้งค่าของแต่ละหน้า */
   pages: PageSettings[]
@@ -28,7 +36,10 @@ export const OrderFlow = clientEntry(
     let nextFileId = 1
     let rejected: { name: string; reason: string }[] = []
     let opening = 0
-    let step: 'settings' | 'summary' = 'settings'
+    let step: 'settings' | 'summary' | 'contact' = 'settings'
+    /** เปอร์เซ็นต์ที่ส่งแล้ว ระหว่างส่งออเดอร์ */
+    let sending: number | null = null
+    let sendError = ''
     /** หน้าที่เลือกไว้ ถ้าว่าง การตั้งค่ามีผลกับทุกหน้า */
     let selected = new Set<PageSettings>()
     let lastPicked: PageSettings | null = null
@@ -45,7 +56,7 @@ export const OrderFlow = clientEntry(
       window.addEventListener(
         'beforeunload',
         (event) => {
-          if (files.length > 0) event.preventDefault()
+          if (files.length > 0 && sending !== 100) event.preventDefault()
         },
         { signal: handle.signal },
       )
@@ -64,10 +75,14 @@ export const OrderFlow = clientEntry(
       handle.update()
       for (let file of accepted) {
         try {
+          let total = files.reduce((sum, other) => sum + other.file.size, file.size)
+          if (total > MAX_ORDER_MB * 1024 * 1024) {
+            throw new UnreadableFile(`ไฟล์รวมกันเกิน ${MAX_ORDER_MB} MB`)
+          }
           let document = await openDocument(file)
           files.push({
             id: nextFileId++,
-            name: file.name,
+            file,
             document,
             pages: Array.from({ length: document.pageCount }, () => ({ ...printChoice })),
           })
@@ -111,6 +126,33 @@ export const OrderFlow = clientEntry(
     function apply(change: Partial<PageSettings>) {
       for (let page of targets()) Object.assign(page, change)
       handle.update()
+    }
+
+    async function submit(form: HTMLFormElement) {
+      if (sending !== null) return
+      let data = new FormData(form)
+      data.set('settings', JSON.stringify(files.map((file) => file.pages)))
+      for (let { file } of files) data.append('files', file)
+
+      sending = 0
+      sendError = ''
+      handle.update()
+      try {
+        let { token } = await uploadForm<{ token: string }>(
+          routes.orderApi.create.href(),
+          data,
+          (percent) => {
+            sending = percent
+            handle.update()
+          },
+        )
+        sending = 100
+        window.location.assign(routes.order.href({ token }))
+      } catch (error) {
+        sending = null
+        sendError = (error as Error).message
+        handle.update()
+      }
     }
 
     async function view(file: UploadedFile, index: number) {
@@ -167,12 +209,12 @@ export const OrderFlow = clientEntry(
       let sheets = toSheets(file.pages)
       let mixed = sheets.filter((sheet) => sheet.mixedColor)
       return (
-        <section class="upload" key={file.id} aria-label={file.name}>
+        <section class="upload" key={file.id} aria-label={file.file.name}>
           <header>
-            <h3>{file.name}</h3>
+            <h3>{file.file.name}</h3>
             <span>{file.pages.length} หน้า</span>
             <button type="button" mix={on('click', () => removeFile(file))}>
-              ลบ<span class="visually-hidden"> {file.name}</span>
+              ลบ<span class="visually-hidden"> {file.file.name}</span>
             </button>
           </header>
           {mixed.length > 0 && (
@@ -412,7 +454,7 @@ export const OrderFlow = clientEntry(
           >
             <header class="order-head">
               <h2 id="order-dialog-title">
-                {step === 'summary' ? 'ตรวจงานพิมพ์' : files.length > 0 ? 'ตั้งค่าการพิมพ์' : 'อัพโหลดไฟล์'}
+                {step === 'contact' ? 'ข้อมูลติดต่อ' : step === 'summary' ? 'ตรวจงานพิมพ์' : files.length > 0 ? 'ตั้งค่าการพิมพ์' : 'อัพโหลดไฟล์'}
               </h2>
               {files.length > 0 && step === 'settings' && (
                 <button
@@ -436,13 +478,14 @@ export const OrderFlow = clientEntry(
               </button>
             </header>
 
-            <div class="order-body" data-step={files.length === 0 ? 'upload' : step}>
-              {step === 'summary' ? (
+            <div class="order-body" data-step={files.length === 0 ? 'upload' : step === 'settings' ? step : 'summary'}>
+              {step !== 'settings' ? (
                 <>
+                  {step === 'contact' ? renderContact() : (
                   <div class="summary-files">
                     {files.map((file) => (
                       <section key={file.id}>
-                        <h3>{file.name}</h3>
+                        <h3>{file.file.name}</h3>
                         <ul>
                           {toJobs(file.pages).map((job) => (
                             <li key={job.pageRange}>
@@ -457,6 +500,7 @@ export const OrderFlow = clientEntry(
                       </section>
                     ))}
                   </div>
+                  )}
                   <div class="receipt">
                     <ReceiptHead kind="สรุปราคา" />
                     <QuoteTable quote={price} nightMinimum={handle.props.prices.nightMinimum} />
@@ -496,29 +540,46 @@ export const OrderFlow = clientEntry(
                     {price.minimumTopUp > 0 && ' · ขั้นต่ำช่วง 21:00-7:00'}
                   </span>
                 </p>
-                {step === 'summary' ? (
+                {step !== 'settings' ? (
                   <>
                     <button
                       type="button"
                       class="button"
+                      disabled={sending !== null}
                       mix={on('click', () => {
-                        step = 'settings'
+                        step = step === 'contact' ? 'summary' : 'settings'
                         handle.update()
                       })}
                     >
-                      กลับไปแก้
+                      {step === 'contact' ? 'กลับ' : 'กลับไปแก้'}
                     </button>
-                    <a
-                      class="button primary"
-                      href={SHOP.lineUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      ส่งงานทาง LINE
-                    </a>
-                    <p class="not-ready">
-                      การจ่ายเงินผ่านเว็บยังไม่เปิด ระหว่างนี้ส่งไฟล์ให้ร้านทาง LINE ได้
-                    </p>
+                    {step === 'contact' ? (
+                      <button
+                        key="submit"
+                        type="submit"
+                        form="contact-form"
+                        class="button primary"
+                        disabled={sending !== null}
+                      >
+                        {sending === null
+                          ? 'ยืนยันสั่งพิมพ์'
+                          : sending < 100
+                            ? `กำลังส่งไฟล์ ${sending}%`
+                            : 'กำลังตรวจไฟล์'}
+                      </button>
+                    ) : (
+                      <button
+                        key="contact"
+                        type="button"
+                        class="button primary"
+                        mix={on('click', () => {
+                          step = 'contact'
+                          handle.update()
+                        })}
+                      >
+                        ถูกต้อง ไปต่อ
+                      </button>
+                    )}
                   </>
                 ) : (
                   <>
@@ -571,6 +632,42 @@ export const OrderFlow = clientEntry(
             {viewing && renderViewer(viewing.file, viewing.index)}
           </dialog>
         </>
+      )
+    }
+
+    function renderContact() {
+      return (
+        <form
+          id="contact-form"
+          class="contact-form"
+          mix={on('submit', (event) => {
+            event.preventDefault()
+            void submit(event.currentTarget)
+          })}
+        >
+          <label>
+            ชื่อ
+            <input type="text" name="name" required maxLength={100} autoComplete="name" />
+          </label>
+          <label>
+            เบอร์โทร
+            <input
+              type="tel"
+              name="phone"
+              required
+              autoComplete="tel"
+              placeholder="08x-xxx-xxxx"
+              pattern="[+0-9][0-9 \-]{8,14}"
+              title="เบอร์โทร 9-10 หลัก"
+            />
+          </label>
+          <p>ร้านใช้ติดต่อเรื่องงานนี้ ขั้นต่อไปคือสแกนจ่ายและแนบสลิป แล้วค่อยเลือกวิธีรับเอกสาร</p>
+          {sendError && (
+            <p class="form-error" role="alert">
+              {sendError}
+            </p>
+          )}
+        </form>
       )
     }
 

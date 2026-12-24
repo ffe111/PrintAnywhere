@@ -3,15 +3,6 @@ html:has(dialog[open]) {
   overflow: hidden;
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .order-dialog {
   width: min(1240px, calc(100vw - 40px));
   max-width: none;
@@ -421,19 +412,13 @@ html:has(dialog[open]) {
   font-size: 23px;
 }
 
-.order-foot span,
-.not-ready {
+.order-foot span {
   color: var(--muted);
   font-size: 14px;
 }
 
 .order-foot .primary {
   min-width: 130px;
-}
-
-.not-ready {
-  width: 100%;
-  text-align: right;
 }
 
 /* สรุป */
@@ -484,6 +469,20 @@ html:has(dialog[open]) {
   align-self: start;
   min-height: 0;
   animation: none;
+}
+
+/* ข้อมูลติดต่อ */
+.contact-form {
+  display: grid;
+  align-self: start;
+  gap: 18px;
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.contact-form p:not(.form-error) {
+  color: var(--muted);
 }
 
 /* ดูหน้าใหญ่ */
@@ -607,10 +606,6 @@ html:has(dialog[open]) {
     align-content: start;
     gap: 18px;
     padding: 16px;
-  }
-
-  .not-ready {
-    text-align: left;
   }
 
   .viewer {

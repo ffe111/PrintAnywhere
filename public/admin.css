@@ -221,6 +221,10 @@
   white-space: nowrap;
 }
 
+.row-detail b {
+  color: var(--red);
+}
+
 .row-top time,
 .row-detail {
   color: var(--muted);
@@ -466,15 +470,6 @@
 .ticket dt,
 .fee-note {
   color: var(--muted);
-}
-
-.copy {
-  min-height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--ground);
-  font-size: 13px;
 }
 
 /* สลิปไม่ผ่าน */

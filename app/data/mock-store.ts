@@ -2,7 +2,16 @@
 
 import { readFile } from 'node:fs/promises'
 
-import { nextStatus, type Order, type OrderEvent, type PrintFile, type Receive } from '../shared/order.ts'
+import {
+  canChooseReceive,
+  canSubmitSlip,
+  nextStatus,
+  RECEIVE_LABELS,
+  type Order,
+  type OrderEvent,
+  type PrintFile,
+  type Receive,
+} from '../shared/order.ts'
 import { DEFAULT_PRICES, formatBaht, quote, type PriceTable, type PrintJob } from '../shared/pricing.ts'
 import type { ShopStore } from './store.ts'
 
@@ -15,7 +24,7 @@ export interface MockStore extends ShopStore {
 interface Draft {
   name: string
   phone: string
-  receive: Receive
+  receive: Receive | null
   files: Omit<PrintFile, 'id'>[]
   /** ยอดที่โอนมาไม่ครบ ใช้ลองกรณีสลิปไม่ผ่าน */
   underpaidBy?: number
@@ -24,6 +33,8 @@ interface Draft {
 export function createMockStore(): MockStore {
   let orders: Order[] = []
   let slipAmounts = new Map<string, number>()
+  /** ไฟล์ที่ลูกค้าอัพโหลดจริง ออเดอร์ตัวอย่างไม่มี จึงใช้ไฟล์ที่สร้างขึ้นแทน */
+  let uploads = new Map<string, File>()
   let prices: PriceTable
   let nextNumber: number
   let simulated: number
@@ -31,6 +42,7 @@ export function createMockStore(): MockStore {
   function place(draft: Draft, at: Date): Order {
     let order: Order = {
       id: `PA-${nextNumber++}`,
+      token: crypto.randomUUID(),
       createdAt: at.toISOString(),
       status: 'slip_review',
       customer: { name: draft.name, phone: draft.phone },
@@ -45,6 +57,9 @@ export function createMockStore(): MockStore {
         { at: at.toISOString(), type: 'ordered' },
         { at: new Date(at.getTime() + 60_000).toISOString(), type: 'slip_uploaded' },
       ],
+    }
+    if (draft.receive) {
+      log(order, 'receive_chosen', RECEIVE_LABELS[draft.receive.method], new Date(at.getTime() + 60_000))
     }
     slipAmounts.set(order.id, order.quote.total - (draft.underpaidBy ?? 0))
     orders.unshift(order)
@@ -80,6 +95,7 @@ export function createMockStore(): MockStore {
   function seed() {
     orders = []
     slipAmounts.clear()
+    uploads.clear()
     prices = structuredClone(DEFAULT_PRICES)
     nextNumber = 1041
     simulated = 0
@@ -115,9 +131,54 @@ export function createMockStore(): MockStore {
 
   let find = (id: string) => orders.find((order) => order.id === id)
 
+  let findByToken = (token: string) => orders.find((order) => order.token === token)
+
   return {
+    async createOrder({ customer, files, quote, createdAt }) {
+      let order: Order = {
+        id: `PA-${nextNumber++}`,
+        token: crypto.randomUUID(),
+        createdAt: createdAt.toISOString(),
+        status: 'awaiting_payment',
+        customer,
+        receive: null,
+        files: files.map(({ file, pages, jobs }, index) => ({
+          id: `f${index + 1}`,
+          name: file.name,
+          pages,
+          jobs,
+        })),
+        quote,
+        events: [{ at: createdAt.toISOString(), type: 'ordered' }],
+      }
+      files.forEach(({ file }, index) => uploads.set(`${order.id}/f${index + 1}`, file))
+      orders.unshift(order)
+      return structuredClone(order)
+    },
+    async getOrderByToken(token) {
+      return structuredClone(findByToken(token) ?? null)
+    },
+    async submitSlip(token, slip) {
+      let order = findByToken(token)
+      if (!order || !canSubmitSlip(order.status)) return null
+      if (order.status === 'awaiting_payment') {
+        // ร้านเพิ่งเห็นออเดอร์นี้ จึงขึ้นเป็นรายการล่าสุด
+        orders = [order, ...orders.filter((other) => other !== order)]
+      }
+      order.status = 'slip_review'
+      uploads.set(`${order.id}/slip`, slip)
+      log(order, 'slip_uploaded')
+      return structuredClone(order)
+    },
+    async chooseReceive(token, receive) {
+      let order = findByToken(token)
+      if (!order || !canChooseReceive(order.status)) return null
+      order.receive = receive
+      log(order, 'receive_chosen', RECEIVE_LABELS[receive.method])
+      return structuredClone(order)
+    },
     async listOrders() {
-      return structuredClone(orders)
+      return structuredClone(orders.filter((order) => order.status !== 'awaiting_payment'))
     },
     async getOrder(id) {
       return structuredClone(find(id) ?? null)
@@ -137,6 +198,8 @@ export function createMockStore(): MockStore {
     async readFile(orderId, fileId) {
       let file = find(orderId)?.files.find((candidate) => candidate.id === fileId)
       if (!file) return null
+      let uploaded = uploads.get(`${orderId}/${fileId}`)
+      if (uploaded) return uploaded
       if (file.name.endsWith('.jpg')) {
         let photo = await readFile(new URL('./sample-photo.jpg', import.meta.url))
         return new File([new Uint8Array(photo)], file.name, { type: 'image/jpeg' })
@@ -146,6 +209,8 @@ export function createMockStore(): MockStore {
     async readSlip(orderId) {
       let order = find(orderId)
       if (!order) return null
+      let slip = uploads.get(`${orderId}/slip`)
+      if (slip) return slip
       let uploaded = order.events.findLast((event) => event.type === 'slip_uploaded')!
       return new File([sampleSlip(slipAmounts.get(orderId)!, uploaded.at)], 'slip.svg', {
         type: 'image/svg+xml',
@@ -167,6 +232,7 @@ export function createMockStore(): MockStore {
       if (order?.status !== 'slip_rejected') return null
       order.status = 'slip_review'
       slipAmounts.set(id, order.quote.total)
+      uploads.delete(`${id}/slip`)
       log(order, 'slip_uploaded')
       return structuredClone(order)
     },
@@ -219,7 +285,7 @@ const DRAFTS = {
   contract: {
     name: 'กานต์ ทดลอง',
     phone: '080-000-0003',
-    receive: { method: 'pickup' },
+    receive: null,
     files: [{ name: 'สัญญาเช่า.pdf', pages: 7, jobs: [pages(1, 7, { sides: 2, copies: 2 })] }],
   },
   photos: {
