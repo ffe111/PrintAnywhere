@@ -1,0 +1,541 @@
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--surface);
+  font-size: 16px;
+}
+
+.site-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px max(20px, calc((100vw - 1120px) / 2));
+  background: var(--ink);
+  color: #fff;
+}
+
+.site-header img {
+  border-radius: 50%;
+}
+
+.site-header div {
+  display: grid;
+  line-height: 1.4;
+}
+
+.site-header strong {
+  font-size: 17px;
+}
+
+.site-header span {
+  color: #c9ced6;
+  font-size: 14px;
+}
+
+.site-header a {
+  margin-left: auto;
+  padding: 10px 0;
+  color: var(--yellow);
+  white-space: nowrap;
+}
+
+.site-header a:focus-visible {
+  outline-color: var(--yellow);
+}
+
+/* คำนวณราคา */
+.estimate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 32px 72px;
+  padding: 52px max(20px, calc((100vw - 1120px) / 2)) 60px;
+  background: var(--yellow);
+}
+
+.calculator {
+  display: grid;
+  align-content: start;
+  gap: 26px;
+}
+
+.calculator h1 {
+  max-width: 15em;
+  font-size: clamp(28px, 4.2vw, 46px);
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.calculator fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.calculator legend,
+.field label {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 500;
+}
+
+.field {
+  display: grid;
+  justify-items: start;
+}
+
+.stepper {
+  display: flex;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.stepper button {
+  width: 56px;
+  border: 0;
+  background: var(--ink);
+  color: var(--yellow);
+  font-size: 26px;
+  line-height: 1;
+}
+
+.stepper button:focus-visible {
+  outline-offset: -5px;
+}
+
+.stepper input[type='number'] {
+  width: 136px;
+  min-height: 56px;
+  border: 0;
+  border-radius: 0;
+  font-size: 26px;
+  font-weight: 600;
+  text-align: center;
+  appearance: textfield;
+}
+
+.stepper input::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+.stepper input:focus-visible {
+  outline-offset: -5px;
+}
+
+.field-error {
+  margin-top: 8px;
+  color: #8f1a20;
+  font-weight: 500;
+}
+
+.papers,
+.options fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.papers legend,
+.options legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 26px 40px;
+}
+
+.options[hidden] {
+  display: none;
+}
+
+.calculator fieldset label {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+
+.calculator input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.calculator fieldset label span {
+  display: grid;
+  align-content: center;
+  min-height: 48px;
+  padding: 6px 18px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.calculator small {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.calculator fieldset label:hover span {
+  background: #ffe45c;
+}
+
+.calculator input:checked + span,
+.calculator fieldset label:hover input:checked + span {
+  background: var(--ink);
+  color: #fff;
+}
+
+.calculator input:focus-visible + span {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+/* ใบเสร็จออกจากช่องเครื่องพิมพ์ */
+.printer {
+  align-self: start;
+  padding: 0 18px;
+  overflow: hidden;
+  border-top: 14px solid var(--ink);
+  border-radius: 8px 8px 0 0;
+}
+
+.receipt {
+  --tooth: 10px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-height: 475px;
+  align-content: start;
+  padding: 22px 22px 34px;
+  background: var(--surface);
+  text-align: center;
+  mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% /
+      calc(2 * var(--tooth)) var(--tooth) repeat-x,
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--tooth)) no-repeat;
+}
+
+.receipt-address {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.receipt-kind {
+  width: 100%;
+  margin-top: 10px;
+  padding: 6px 0;
+  border: dashed #8b929c;
+  border-width: 1px 0;
+  font-weight: 500;
+}
+
+.receipt table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+}
+
+.receipt :is(th, td) {
+  padding: 6px 0;
+  vertical-align: top;
+}
+
+.receipt th {
+  font-weight: 400;
+  text-align: left;
+}
+
+.receipt th small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.receipt td {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.receipt tfoot tr:first-child :is(th, td) {
+  padding-top: 12px;
+  border-top: 1px dashed #8b929c;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.receipt .receipt-note td {
+  padding: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.receipt-message {
+  display: grid;
+  gap: 16px;
+  padding: 28px 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .receipt {
+    animation: feed 900ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  }
+
+  @keyframes feed {
+    from {
+      transform: translateY(-100%);
+    }
+  }
+}
+
+/* ปุ่มชวนพิมพ์ */
+.order {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 64px 20px;
+  text-align: center;
+}
+
+.order h2,
+.rates h2 {
+  font-size: clamp(24px, 3vw, 32px);
+  line-height: 1.4;
+}
+
+.order p {
+  max-width: 34em;
+  color: var(--muted);
+}
+
+.order-button {
+  min-height: 76px;
+  margin-top: 16px;
+  padding: 12px 64px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--red);
+  color: #fff;
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.order-button:hover {
+  background: #a51d24;
+}
+
+.order-dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 28px;
+  border: 0;
+  border-radius: 16px;
+  color: var(--ink);
+  text-align: left;
+}
+
+.order-dialog h2 {
+  font-size: 23px;
+}
+
+.order-dialog::backdrop {
+  background: rgb(23 24 26 / 0.6);
+}
+
+.order-dialog p {
+  margin-top: 6px;
+}
+
+.dialog-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+/* เรทราคา */
+.rates {
+  padding: 56px max(20px, calc((100vw - 1120px) / 2)) 72px;
+  background: var(--ground);
+}
+
+.sheets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 24px;
+}
+
+.sheet {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  padding: 24px 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.sheet h3 {
+  font-size: 21px;
+  line-height: 1.4;
+}
+
+.sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.sheet caption {
+  padding-bottom: 6px;
+  border-bottom: 2px solid currentcolor;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.sheet :is(th, td) {
+  padding: 5px 0;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+
+.sheet tr:first-child :is(th, td) {
+  padding-top: 9px;
+}
+
+.sheet td {
+  padding-left: 10px;
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sheet p {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.sheet .notice {
+  color: var(--red);
+  font-weight: 500;
+}
+
+.sheet.promo {
+  border-color: var(--yellow);
+  background: var(--yellow);
+}
+
+.sheet.promo p {
+  color: var(--ink);
+}
+
+.site-footer {
+  display: grid;
+  gap: 4px;
+  padding: 32px max(20px, calc((100vw - 1120px) / 2)) 96px;
+  background: var(--ink);
+  color: #fff;
+}
+
+.site-footer a {
+  color: var(--yellow);
+}
+
+.chat {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 8px 20px 8px 16px;
+  border-radius: 99px;
+  background: #06c755;
+  color: var(--ink);
+  box-shadow: 0 6px 18px rgb(23 24 26 / 0.3);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.chat:hover {
+  background: #05b34c;
+}
+
+@media (max-width: 1000px) {
+  .sheets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .estimate {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 32px;
+    padding-bottom: 44px;
+  }
+
+  .printer {
+    width: min(100%, 400px);
+    justify-self: center;
+  }
+
+  .receipt {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .site-header strong {
+    font-size: 15px;
+  }
+
+  .site-header span {
+    font-size: 13px;
+  }
+
+  .site-header a {
+    display: none;
+  }
+
+  .sheets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* เหลือแค่ไอคอน เพื่อไม่บังใบเสร็จ */
+  .chat {
+    right: 14px;
+    bottom: 14px;
+    width: 56px;
+    height: 56px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .chat span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .order-button {
+    width: 100%;
+    padding-inline: 20px;
+  }
+}

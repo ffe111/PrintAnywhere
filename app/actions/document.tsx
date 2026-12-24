@@ -24,6 +24,7 @@ export function Document(handle: Handle<DocumentProps>) {
           <meta name="color-scheme" content="light" />
           <link rel="icon" type="image/png" href="/logo.png" />
           <title>{title}</title>
+          <link rel="stylesheet" href="/base.css" />
           {head}
           <ImportMap value={importMap} />
           {preloads.map((preloadHref) => (

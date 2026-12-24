@@ -1,0 +1,138 @@
+@import url('https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600&display=swap');
+
+:root {
+  --ink: #17181a;
+  --muted: #5d6470;
+  --line: #d9dde3;
+  --surface: #fff;
+  --ground: #f3f5f7;
+  --thread: #dfe6ed;
+  --yellow: #ffd60a;
+  --yellow-soft: #fff3b0;
+  --red: #c4262e;
+  --blue: #1558b0;
+  --green: #17683f;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 15px/1.55 Prompt, 'Leelawadee UI', Thonburi, sans-serif;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1 {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+strong,
+b {
+  font-weight: 600;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+a {
+  color: var(--blue);
+}
+
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+input[type='text'],
+input[type='password'],
+input[type='search'],
+input[type='number'] {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid #aeb5bf;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid #aeb5bf;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--ground);
+}
+
+.button.primary {
+  border-color: var(--yellow);
+  background: var(--yellow);
+}
+
+.button.primary:hover:not(:disabled) {
+  background: #f2c900;
+}
+
+.button.danger {
+  border-color: var(--red);
+  background: var(--red);
+  color: #fff;
+}
+
+.button.danger:hover {
+  background: #a51d24;
+}
