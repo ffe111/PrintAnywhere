@@ -17,6 +17,7 @@ import { PagePreview } from './page-preview.tsx'
 import { printChoice } from './print-choice.ts'
 import { openDocument, UnreadableFile, type PrintDocument } from './print-document.ts'
 import { QuoteTable, ReceiptHead } from './receipt.tsx'
+import { SheetBook } from './sheet-book.tsx'
 
 const PAPERS: Paper[] = ['a4', 'a5', 'photo-4r', 'photo-a4']
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png'
@@ -483,6 +484,7 @@ export const OrderFlow = clientEntry(
                 <>
                   {step === 'contact' ? renderContact() : (
                   <div class="summary-files">
+                    <SheetBook files={files} />
                     {files.map((file) => (
                       <section key={file.id}>
                         <h3>{file.file.name}</h3>

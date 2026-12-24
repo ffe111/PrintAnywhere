@@ -7,8 +7,15 @@ import { MAX_FILE_MB } from '../../shared/order.ts'
 
 export interface PrintDocument {
   pageCount: number
-  /** วาดหน้าลงแคนวาสโดยด้านยาวสุดไม่เกิน size พิกเซล */
-  draw(page: number, canvas: HTMLCanvasElement, size: number, signal: AbortSignal): Promise<void>
+  isLandscape(page: number): Promise<boolean>
+  /** วาดหน้าลงแคนวาสโดยด้านยาวสุดไม่เกิน size พิกเซล และหมุน 90 องศาได้ */
+  draw(
+    page: number,
+    canvas: HTMLCanvasElement,
+    size: number,
+    signal: AbortSignal,
+    rotate?: boolean,
+  ): Promise<void>
   close(): void
 }
 
@@ -76,11 +83,18 @@ async function openPdf(file: File): Promise<PrintDocument> {
 
   return {
     pageCount: pdf.numPages,
-    async draw(pageNumber, canvas, size, signal) {
+    async isLandscape(pageNumber) {
+      let { width, height } = (await pdf.getPage(pageNumber)).getViewport({ scale: 1 })
+      return width > height
+    },
+    async draw(pageNumber, canvas, size, signal, rotate = false) {
       let page = await pdf.getPage(pageNumber)
       if (signal.aborted) return
       let natural = page.getViewport({ scale: 1 })
-      let viewport = page.getViewport({ scale: size / Math.max(natural.width, natural.height) })
+      let viewport = page.getViewport({
+        scale: size / Math.max(natural.width, natural.height),
+        rotation: page.rotate + (rotate ? 90 : 0),
+      })
       canvas.width = Math.round(viewport.width)
       canvas.height = Math.round(viewport.height)
       let task = page.render({ canvas, viewport })
@@ -94,23 +108,34 @@ async function openPdf(file: File): Promise<PrintDocument> {
 }
 
 async function openImage(file: File): Promise<PrintDocument> {
+  let landscape: boolean
   try {
     let image = await createImageBitmap(file)
+    landscape = image.width > image.height
     image.close()
   } catch {
     throw new UnreadableFile('เปิดรูปนี้ไม่ได้ ไฟล์อาจเสียหาย')
   }
   return {
     pageCount: 1,
-    async draw(_page, canvas, size, signal) {
+    async isLandscape() {
+      return landscape
+    },
+    async draw(_page, canvas, size, signal, rotate = false) {
       let image = await createImageBitmap(file)
       if (!signal.aborted) {
         let scale = Math.min(1, size / Math.max(image.width, image.height))
-        canvas.width = Math.max(1, Math.round(image.width * scale))
-        canvas.height = Math.max(1, Math.round(image.height * scale))
+        let width = Math.max(1, Math.round(image.width * scale))
+        let height = Math.max(1, Math.round(image.height * scale))
+        canvas.width = rotate ? height : width
+        canvas.height = rotate ? width : height
         let context = canvas.getContext('2d')!
         context.imageSmoothingQuality = 'high'
-        context.drawImage(image, 0, 0, canvas.width, canvas.height)
+        if (rotate) {
+          context.translate(height, 0)
+          context.rotate(Math.PI / 2)
+        }
+        context.drawImage(image, 0, 0, width, height)
       }
       image.close()
     },

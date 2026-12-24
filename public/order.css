@@ -471,6 +471,158 @@ html:has(dialog[open]) {
   animation: none;
 }
 
+/* แผ่นงาน 3D: แต่ละแผ่นพลิกรอบสันตรงกลาง ขนาดทุกแผ่นคิดจากมิลลิเมตรจริง */
+.summary-files .book {
+  display: grid;
+  gap: 10px;
+  background: #d3dae2;
+  overflow: hidden;
+}
+
+.book-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+}
+
+.book-file select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+.book-stage {
+  height: clamp(270px, 48dvh, 460px);
+  container-type: size;
+  perspective: 1700px;
+  touch-action: pan-y;
+  user-select: none;
+  cursor: grab;
+}
+
+.book-stage[data-dragging] {
+  cursor: grabbing;
+}
+
+.book-spine {
+  --mm: min(90cqw / var(--span), 88cqh / var(--tallest));
+  position: relative;
+  left: 50%;
+  width: 0;
+  height: 100%;
+  transform: translateX(calc(var(--shift) * var(--mm))) rotateX(16deg);
+  transform-style: preserve-3d;
+}
+
+.sheet3d {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: calc(var(--width) * var(--mm));
+  height: calc(var(--height) * var(--mm));
+  margin-top: calc(var(--height) * var(--mm) / -2);
+  transform: translateZ(var(--depth)) rotateY(var(--angle));
+  transform-origin: left center;
+  transform-style: preserve-3d;
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(23 24 26 / 0.3);
+  backface-visibility: hidden;
+}
+
+.face.back {
+  transform: rotateY(180deg);
+}
+
+.face canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.face[data-color='bw'] canvas {
+  filter: grayscale(1);
+}
+
+/* เงาไล่จากสัน ให้เห็นว่ากระดาษโค้งเข้าหากัน */
+.face::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(23 24 26 / 0.16), transparent 12%);
+  content: '';
+  pointer-events: none;
+}
+
+.face.back::after {
+  background: linear-gradient(-90deg, rgb(23 24 26 / 0.16), transparent 12%);
+}
+
+.sheet3d[data-photo] .front::after {
+  background: linear-gradient(115deg, transparent 35%, rgb(255 255 255 / 0.32) 48%, transparent 60%);
+}
+
+.face .blank {
+  color: #7c838d;
+  font-size: 14px;
+}
+
+.book-caption {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.book-caption p {
+  display: grid;
+  flex: 0 1 300px;
+}
+
+.book-caption b {
+  font-size: 17px;
+}
+
+.book-caption span {
+  font-size: 15px;
+}
+
+.book-controls {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.book-controls .button {
+  min-width: 118px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sheet3d,
+  .book-spine {
+    transition: 650ms cubic-bezier(0.35, 0.1, 0.25, 1);
+    transition-property: transform, width, height, margin-top;
+  }
+
+  [data-dragging] .sheet3d {
+    transition: none;
+  }
+}
+
 /* ข้อมูลติดต่อ */
 .contact-form {
   display: grid;
