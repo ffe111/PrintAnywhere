@@ -245,7 +245,7 @@ input[type='number'] {
   background: transparent;
 }
 
-.mock-bar button:hover:not(:disabled) {
+.mock-bar button:hover:not(:disabled, [aria-pressed='true']) {
   background: #ffe97a;
 }
 
