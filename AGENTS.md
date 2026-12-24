@@ -34,6 +34,7 @@ Refer to `./.agents/skills/remix/SKILL.md` for the full Remix mental model and h
 - `app/actions/document.tsx` renders the shared HTML shell (`<ImportMap>`, preloads, browser entry script) — keep and reuse across pages
 - `app/actions/public/entry.ts` boots the browser hydration runtime — keep it; put browser-hydrated components under `app/**/public/`
 - `app/actions/home-page.tsx` is the customer home page; `app/actions/public/order-flow.tsx` is the order modal (upload, preview, settings, summary, contact); `sheet-book.tsx` is its 3D sheet preview
+- `public/customer.css` is the shared customer theme; admin pages load only `base.css` and `admin.css`
 - `app/actions/orders/` is the payment and tracking page reached by the order token
 - `app/shared/` holds the order and pricing contract used by both server and browser; keep secrets out of it
 - `app/data/store.ts` defines the backend interface; see `requirement/backend-handoff.md`

@@ -13,6 +13,8 @@ import { formatBaht, quote, sheetCount, type Paper, type PriceTable } from '../.
 import { effectiveSettings, isPhoto, toJobs, toSheets, type PageSettings } from '../../shared/sheets.ts'
 import { SHOP } from '../../shared/shop.ts'
 import { uploadForm } from './api.ts'
+import { KrudProgress } from './krud.tsx'
+import { orderEvents, setOrderStarted } from './order-launcher.ts'
 import { PagePreview } from './page-preview.tsx'
 import { printChoice } from './print-choice.ts'
 import { openDocument, UnreadableFile, type PrintDocument } from './print-document.ts'
@@ -54,6 +56,7 @@ export const OrderFlow = clientEntry(
     let fileInput: HTMLInputElement
 
     handle.queueTask(() => {
+      orderEvents.addEventListener('open', () => dialog.showModal(), { signal: handle.signal })
       window.addEventListener(
         'beforeunload',
         (event) => {
@@ -95,6 +98,7 @@ export const OrderFlow = clientEntry(
         }
         opening--
         if (handle.signal.aborted) return
+        setOrderStarted(files.length > 0)
         handle.update()
       }
     }
@@ -103,6 +107,7 @@ export const OrderFlow = clientEntry(
       for (let page of file.pages) selected.delete(page)
       files = files.filter((candidate) => candidate !== file)
       file.document.close()
+      setOrderStarted(files.length > 0)
       handle.update()
     }
 
@@ -175,7 +180,7 @@ export const OrderFlow = clientEntry(
               stroke-linecap="round"
             />
           </svg>
-          <strong>วางไฟล์ที่นี่ หรือกดเพื่อเลือกไฟล์</strong>
+          <strong>{dragging ? 'ปล่อยเลย!' : 'วางไฟล์ที่นี่ หรือกดเพื่อเลือกไฟล์'}</strong>
           <span>
             PDF, JPG, PNG สูงสุด {MAX_FILES} ไฟล์ ไฟล์ละไม่เกิน {MAX_FILE_MB} MB
           </span>
@@ -316,7 +321,7 @@ export const OrderFlow = clientEntry(
           <fieldset>
             <legend>กระดาษ</legend>
             {PAPERS.map((id) => (
-              <label key={id}>
+              <label key={id} class="choice">
                 <input
                   type="radio"
                   name="order-paper"
@@ -341,7 +346,7 @@ export const OrderFlow = clientEntry(
               <fieldset>
                 <legend>สี</legend>
                 {(['bw', 'color'] as const).map((id) => (
-                  <label key={id}>
+                  <label key={id} class="choice">
                     <input
                       type="radio"
                       name="order-color"
@@ -355,7 +360,7 @@ export const OrderFlow = clientEntry(
               <fieldset>
                 <legend>การพิมพ์</legend>
                 {([1, 2] as const).map((id) => (
-                  <label key={id}>
+                  <label key={id} class="choice">
                     <input
                       type="radio"
                       name="order-sides"
@@ -423,10 +428,6 @@ export const OrderFlow = clientEntry(
 
       return (
         <>
-          <button type="button" class="order-button" mix={on('click', () => dialog.showModal())}>
-            {files.length > 0 ? 'กลับไปสั่งปริ้นต่อ' : 'สั่งปริ้นเลย'}
-          </button>
-
           <dialog
             class="order-dialog"
             aria-labelledby="order-dialog-title"
@@ -664,6 +665,7 @@ export const OrderFlow = clientEntry(
             />
           </label>
           <p>ร้านใช้ติดต่อเรื่องงานนี้ ขั้นต่อไปคือสแกนจ่ายและแนบสลิป แล้วค่อยเลือกวิธีรับเอกสาร</p>
+          {sending !== null && <KrudProgress percent={sending} label="ส่งไฟล์ให้ร้าน" />}
           {sendError && (
             <p class="form-error" role="alert">
               {sendError}
