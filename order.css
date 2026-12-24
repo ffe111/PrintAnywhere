@@ -1,0 +1,740 @@
+/* ขั้นตอนสั่งพิมพ์ใน modal */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+.order-dialog {
+  width: min(1240px, calc(100vw - 40px));
+  max-width: none;
+  height: calc(100dvh - 40px);
+  max-height: none;
+  padding: 0;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: var(--cream);
+  color: var(--ink);
+  text-align: left;
+  overflow: hidden;
+}
+
+.order-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.order-dialog::backdrop,
+.viewer::backdrop {
+  background: rgb(11 14 28 / 0.78);
+}
+
+.order-head,
+.order-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+}
+
+.order-head {
+  background: var(--ink);
+  color: #fff;
+}
+
+.order-head .button {
+  color: var(--ink);
+}
+
+.order-head :focus-visible {
+  outline-color: var(--yellow);
+}
+
+.order-head h2 {
+  margin-right: auto;
+  font-size: 25px;
+}
+
+.close {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.close svg {
+  display: block;
+  margin: auto;
+}
+
+.close:hover {
+  background: #34373c;
+}
+
+.order-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  min-height: 0;
+}
+
+.order-body[data-step='upload'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* อัพโหลด */
+.uploads {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.dropzone {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  min-height: 260px;
+  padding: 24px;
+  border: 4px dashed var(--ink);
+  border-radius: 16px;
+  background: #fff;
+  text-align: center;
+  cursor: pointer;
+}
+
+.dropzone:hover,
+[data-dragging] .dropzone {
+  background: var(--yellow);
+}
+
+.dropzone:has(:focus-visible) {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}
+
+.dropzone strong {
+  font-family: Kanit, sans-serif;
+  font-size: clamp(23px, 3vw, 34px);
+}
+
+[data-dragging] .uploads {
+  box-shadow: inset 0 0 0 4px var(--yellow);
+}
+
+.upload-messages {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px;
+  border: var(--edge);
+  border-radius: 12px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+.upload-messages li {
+  color: #8f1a20;
+}
+
+.upload header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.upload h3 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upload header > span {
+  flex: none;
+  color: var(--muted);
+}
+
+.upload header button,
+.link-button {
+  flex: none;
+  min-height: 36px;
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--red);
+  font-weight: 500;
+}
+
+.upload header button:hover,
+.link-button:hover {
+  background: #fbe3e4;
+}
+
+.sheet-note {
+  color: #8f1a20;
+  margin: 4px 0 8px;
+  font-size: 14px;
+}
+
+/* หน้าเอกสาร */
+.pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.pages li {
+  position: relative;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 250px;
+}
+
+.page {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  padding: 10px 10px 8px;
+  border: 3px solid transparent;
+  border-radius: 14px;
+  background: #ece4cd;
+  text-align: left;
+}
+
+.page:hover {
+  border-color: #b9b39f;
+}
+
+.page:focus-visible {
+  outline-offset: -3px;
+}
+
+.page[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--yellow);
+}
+
+.page-stage {
+  display: grid;
+  place-items: center;
+  height: 176px;
+}
+
+.page-label {
+  display: grid;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.page-label b {
+  font-size: 14px;
+}
+
+.zoom {
+  position: absolute;
+  right: 5px;
+  bottom: 24px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.zoom:hover {
+  background: rgb(23 24 26 / 0.12);
+}
+
+/* กระดาษ: สัดส่วนตามขนาดจริง เนื้อหาย่อให้พอดีแผ่น */
+.paper {
+  --ratio: calc(210 / 297);
+  display: grid;
+  place-items: center;
+  height: calc(100% * var(--scale, 1));
+  aspect-ratio: var(--ratio);
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(23 24 26 / 0.35);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  overflow: hidden;
+}
+
+.paper[data-paper='photo-4r'] {
+  --ratio: calc(4 / 6);
+}
+
+.page-stage .paper[data-paper='a5'] {
+  --scale: 0.82;
+}
+
+.page-stage .paper[data-paper='photo-4r'] {
+  --scale: 0.68;
+}
+
+.paper[data-landscape] {
+  width: calc(100% * var(--scale, 1));
+  height: auto;
+  aspect-ratio: calc(1 / var(--ratio));
+}
+
+.paper canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.paper[data-color='bw'] canvas {
+  filter: grayscale(1);
+}
+
+.paper[data-state='failed'] canvas {
+  display: none;
+}
+
+/* ตั้งค่า */
+.settings {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  padding: 20px;
+  overflow-y: auto;
+  border-left: var(--edge);
+  background: #fff;
+}
+
+.settings-head h3 {
+  font-family: Kanit, sans-serif;
+  font-size: 22px;
+}
+
+.settings-head p,
+.settings-note {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.settings-head .link-button {
+  margin-left: -10px;
+}
+
+.settings fieldset {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings legend,
+.copies label {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 500;
+}
+
+.settings-note {
+  margin-top: -8px;
+}
+
+.copies {
+  display: grid;
+  justify-items: start;
+}
+
+.settings-done,
+.open-settings {
+  display: none;
+}
+
+.order-foot {
+  flex-wrap: wrap;
+  border-top: var(--edge);
+  background: #fff;
+}
+
+.order-foot p:first-child {
+  display: grid;
+  flex: 1;
+  min-width: 150px;
+  line-height: 1.4;
+}
+
+.order-foot strong {
+  font-family: Kanit, sans-serif;
+  font-size: 29px;
+  line-height: 1.2;
+}
+
+.order-foot span {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.order-foot .primary {
+  min-width: 130px;
+}
+
+/* สรุป */
+.order-body[data-step='summary'] {
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 32px;
+  padding: 28px;
+  overflow-y: auto;
+  background: var(--yellow);
+}
+
+.summary-files {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.summary-files section {
+  padding: 16px 20px;
+  border: var(--edge);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.summary-files h3 {
+  overflow-wrap: anywhere;
+}
+
+.summary-files li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.summary-files small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.summary-files b {
+  white-space: nowrap;
+}
+
+.order-dialog .receipt {
+  align-self: start;
+}
+
+/* แผ่นงาน 3D: แต่ละแผ่นพลิกรอบสันตรงกลาง ขนาดทุกแผ่นคิดจากมิลลิเมตรจริง */
+.summary-files .book {
+  display: grid;
+  gap: 10px;
+  background: #232a47;
+  color: #fff;
+  overflow: hidden;
+}
+
+.book-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+}
+
+.book-file select {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: var(--edge);
+  border-radius: 11px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+
+.book-stage {
+  height: clamp(270px, 48dvh, 460px);
+  container-type: size;
+  perspective: 1700px;
+  touch-action: pan-y;
+  user-select: none;
+  cursor: grab;
+}
+
+.book-stage[data-dragging] {
+  cursor: grabbing;
+}
+
+.book-spine {
+  --mm: min(90cqw / var(--span), 88cqh / var(--tallest));
+  position: relative;
+  left: 50%;
+  width: 0;
+  height: 100%;
+  transform: translateX(calc(var(--shift) * var(--mm))) rotateX(16deg);
+  transform-style: preserve-3d;
+}
+
+.sheet3d {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: calc(var(--width) * var(--mm));
+  height: calc(var(--height) * var(--mm));
+  margin-top: calc(var(--height) * var(--mm) / -2);
+  transform: translateZ(var(--depth)) rotateY(var(--angle));
+  transform-origin: left center;
+  transform-style: preserve-3d;
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(23 24 26 / 0.3);
+  backface-visibility: hidden;
+}
+
+.face.back {
+  transform: rotateY(180deg);
+}
+
+.face canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.face[data-color='bw'] canvas {
+  filter: grayscale(1);
+}
+
+/* เงาไล่จากสัน ให้เห็นว่ากระดาษโค้งเข้าหากัน */
+.face::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(23 24 26 / 0.16), transparent 12%);
+  content: '';
+  pointer-events: none;
+}
+
+.face.back::after {
+  background: linear-gradient(-90deg, rgb(23 24 26 / 0.16), transparent 12%);
+}
+
+.sheet3d[data-photo] .front::after {
+  background: linear-gradient(115deg, transparent 35%, rgb(255 255 255 / 0.32) 48%, transparent 60%);
+}
+
+.face .blank {
+  color: #7c838d;
+  font-size: 14px;
+}
+
+.book-caption {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.book-caption p {
+  display: grid;
+  flex: 0 1 300px;
+}
+
+.book-caption b {
+  font-size: 17px;
+}
+
+.book-caption span {
+  font-size: 15px;
+}
+
+.book-controls {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.book-controls .button {
+  min-width: 118px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sheet3d,
+  .book-spine {
+    transition: 650ms cubic-bezier(0.35, 0.1, 0.25, 1);
+    transition-property: transform, width, height, margin-top;
+  }
+
+  [data-dragging] .sheet3d {
+    transition: none;
+  }
+}
+
+/* ข้อมูลติดต่อ */
+.contact-form {
+  display: grid;
+  align-self: start;
+  gap: 18px;
+  padding: 24px;
+  border: var(--edge);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.contact-form p:not(.form-error) {
+  color: var(--muted);
+}
+
+/* ดูหน้าใหญ่ */
+.viewer {
+  width: min(960px, calc(100vw - 24px));
+  max-width: none;
+  height: calc(100dvh - 24px);
+  max-height: none;
+  padding: 0;
+  border: 4px solid var(--ink);
+  border-radius: 16px;
+  background: #232a47;
+  color: var(--ink);
+  overflow: hidden;
+}
+
+.viewer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.viewer-stage {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  padding: 16px;
+  container-type: size;
+}
+
+/* ขนาดใหญ่สุดที่ยังเห็นทั้งแผ่น */
+.viewer-stage .paper {
+  width: min(100cqw, 100cqh * var(--ratio));
+  height: auto;
+}
+
+.viewer-stage .paper[data-landscape] {
+  width: min(100cqw, 100cqh / var(--ratio));
+}
+
+.viewer-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--surface);
+}
+
+.viewer-bar .primary {
+  margin-left: auto;
+}
+
+@media (max-width: 860px) {
+  .order-dialog {
+    width: 100vw;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .order-head,
+  .order-foot {
+    padding: 8px 14px;
+  }
+
+  .order-body {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .uploads {
+    padding: 14px;
+  }
+
+  .pages {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 10px;
+  }
+
+  /* แผงตั้งค่าเลื่อนขึ้นจากด้านล่าง */
+  .settings {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 1;
+    max-height: 100%;
+    border-top: 4px solid var(--ink);
+    border-left: 0;
+    border-radius: 18px 18px 0 0;
+    visibility: hidden;
+    transform: translateY(100%);
+  }
+
+  .settings.open {
+    visibility: visible;
+    transform: none;
+  }
+
+  .settings-done,
+  .open-settings {
+    display: inline-flex;
+  }
+
+  .order-foot p:first-child {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 12px;
+  }
+
+  .order-foot .button {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .order-body[data-step='summary'] {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 18px;
+    padding: 16px;
+  }
+
+  .viewer {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 860px) and (prefers-reduced-motion: no-preference) {
+  .settings {
+    transition:
+      transform 220ms ease-out,
+      visibility 220ms;
+  }
+}

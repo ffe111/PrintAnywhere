@@ -1,0 +1,732 @@
+@import url('https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,600;0,700;1,900&display=swap');
+
+/* ธีมฝั่งลูกค้า ใช้ร่วมกันทุกหน้า: เส้นดำหนา เหลืองของร้าน และถนนตอนกลางคืน */
+:root {
+  --cream: #fff9ea;
+  --night: 0;
+  --edge: 3px solid var(--ink);
+  --gutter: max(20px, calc((100vw - 1120px) / 2));
+}
+
+html {
+  scroll-padding-top: 74px;
+}
+
+body {
+  background: var(--cream);
+  font-size: 16px;
+}
+
+h1,
+h2,
+.display {
+  font-family: Kanit, Prompt, sans-serif;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.sfx {
+  font-family: Kanit, sans-serif;
+  font-style: italic;
+  font-weight: 900;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* แถบบน */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px var(--gutter);
+  background: var(--ink);
+  color: #fff;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
+  text-decoration: none;
+}
+
+.brand img {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.brand span {
+  display: grid;
+  line-height: 1.35;
+}
+
+.brand small {
+  color: #c9ced6;
+  font-size: 14px;
+}
+
+.site-header nav {
+  display: flex;
+  gap: 4px;
+}
+
+.site-header nav > * {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--yellow);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-header nav > *:hover {
+  background: #34373c;
+}
+
+.site-header :focus-visible {
+  outline-color: var(--yellow);
+}
+
+/* ปุ่มและช่องกรอก */
+.button {
+  min-height: 48px;
+  border: var(--edge);
+  border-radius: 12px;
+  background: #fff;
+  font-weight: 600;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--yellow-soft);
+}
+
+.button.primary {
+  border-color: var(--ink);
+  background: var(--yellow);
+}
+
+.button.primary:hover:not(:disabled) {
+  background: #ffe04a;
+}
+
+.order-launch {
+  position: relative;
+  display: inline-block;
+}
+
+.go {
+  width: 100%;
+  min-height: 66px;
+  padding: 10px 34px;
+  border: var(--edge);
+  border-radius: 14px;
+  background: var(--yellow);
+  color: var(--ink);
+  box-shadow: 0 7px 0 var(--ink);
+  font-family: Kanit, sans-serif;
+  font-size: 25px;
+  font-weight: 600;
+}
+
+.go:hover {
+  background: #ffe04a;
+}
+
+.go:active {
+  box-shadow: 0 1px 0 var(--ink);
+  transform: translateY(6px);
+}
+
+input[type='text'],
+input[type='number'],
+input[type='tel'],
+textarea {
+  min-height: 50px;
+  border: var(--edge);
+  border-radius: 11px;
+}
+
+.choice {
+  position: relative;
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choice > span {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  padding: 4px 14px;
+  border: var(--edge);
+  border-radius: 11px;
+  background: #fff;
+  font-weight: 500;
+}
+
+.choice:hover > span {
+  background: var(--yellow-soft);
+}
+
+.choice input:checked + span {
+  background: var(--ink);
+  color: #fff;
+}
+
+.choice input:focus-visible + span {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.stepper {
+  display: flex;
+  border: var(--edge);
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.stepper button {
+  width: 50px;
+  border: 0;
+  background: var(--ink);
+  color: var(--yellow);
+  font-size: 26px;
+  line-height: 1;
+}
+
+.stepper input[type='number'] {
+  width: 104px;
+  border: 0;
+  border-radius: 0;
+  font-family: Kanit, sans-serif;
+  font-size: 23px;
+  font-weight: 600;
+  text-align: center;
+  appearance: textfield;
+}
+
+.stepper :focus-visible {
+  outline-offset: -5px;
+}
+
+input::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+.copy {
+  border: 2px solid var(--ink);
+  background: #fff;
+}
+
+.copy:hover {
+  background: var(--yellow-soft);
+}
+
+/* แถบครืดดด */
+.krud {
+  position: relative;
+  height: 72px;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 6px 6px 0 var(--yellow);
+}
+
+.krud-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 13px;
+  overflow: hidden;
+}
+
+.krud-fill {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  background: var(--ink);
+  color: var(--yellow);
+  font-size: 43px;
+  overflow: hidden;
+}
+
+.krud-fill span {
+  padding: 0 0 4px 18px;
+}
+
+.krud-paper {
+  position: absolute;
+  top: 50%;
+  width: 46px;
+  height: 88px;
+  margin: -44px 0 0 -23px;
+  border: 4px solid var(--ink);
+  border-radius: 5px;
+  background: repeating-linear-gradient(#fff 0 9px, #b9bfc9 9px 12px) center 14px / 24px 52px
+    no-repeat #fff;
+  pointer-events: none;
+}
+
+.krud input {
+  position: absolute;
+  inset: -8px 0;
+  width: 100%;
+  height: calc(100% + 16px);
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+}
+
+.krud:has(:focus-visible) {
+  outline: 3px solid var(--blue);
+  outline-offset: 6px;
+}
+
+.krud-progress .krud {
+  height: 50px;
+  margin: 6px 6px 12px 0;
+}
+
+.krud-progress .krud-fill {
+  font-size: 28px;
+  transition: width 200ms;
+}
+
+.krud-progress .krud-paper {
+  width: 34px;
+  height: 62px;
+  margin: -31px 0 0 -17px;
+  background-size: 16px 34px;
+  transition: left 200ms;
+}
+
+/* ปึ้ง! */
+.stamp {
+  position: absolute;
+  right: -10px;
+  bottom: 24px;
+  z-index: 3;
+  color: #d8232b;
+  font-size: 104px;
+  text-shadow:
+    -4px -4px 0 #fff,
+    4px -4px 0 #fff,
+    -4px 4px 0 #fff,
+    8px 8px 0 var(--ink);
+  pointer-events: none;
+  animation: stamp 420ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(2.4) rotate(9deg);
+  }
+
+  45%,
+  to {
+    opacity: 1;
+    transform: rotate(-9deg);
+  }
+}
+
+/* ใบเสร็จ */
+.receipt {
+  --tooth: 10px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  align-content: start;
+  padding: 22px 22px 34px;
+  background: #fff;
+  text-align: center;
+  mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% /
+      calc(2 * var(--tooth)) var(--tooth) repeat-x,
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--tooth)) no-repeat;
+}
+
+.receipt-address {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.receipt-kind {
+  width: 100%;
+  margin-top: 10px;
+  padding: 6px 0;
+  border: dashed #8b929c;
+  border-width: 1px 0;
+  font-weight: 500;
+}
+
+.receipt table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+}
+
+.receipt :is(th, td) {
+  padding: 6px 0;
+  vertical-align: top;
+}
+
+.receipt th {
+  font-weight: 400;
+  text-align: left;
+}
+
+.receipt th small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.receipt td {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.receipt tfoot tr:first-child :is(th, td) {
+  padding-top: 12px;
+  border-top: 1px dashed #8b929c;
+  font-size: 20px;
+  font-weight: 600;
+  vertical-align: baseline;
+}
+
+.receipt tfoot tr:first-child td {
+  font-family: Kanit, sans-serif;
+  font-size: 44px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.receipt tfoot td small {
+  font: 600 17px Prompt, sans-serif;
+}
+
+.receipt .receipt-note td {
+  padding: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.receipt-message {
+  padding: 28px 0;
+}
+
+/* ฉากถนน: --night, --dusk และ --travel มาจาก sky.ts */
+.scene {
+  position: relative;
+  background: #7fc4ee;
+  color: #fff;
+  overflow: hidden;
+}
+
+.scene.bright {
+  color: var(--ink);
+}
+
+.sky,
+.sky-dusk,
+.sky-night {
+  position: absolute;
+  inset: 0;
+}
+
+.sky {
+  background: linear-gradient(#7fc4ee, #f8ebc4 82%);
+}
+
+.sky-dusk {
+  background: linear-gradient(#4a4580, #c4604f 62%, #f3b062 84%);
+  opacity: var(--dusk);
+}
+
+.sky-night {
+  background: linear-gradient(#0b0e1c, #232a47 84%);
+  opacity: var(--night);
+}
+
+.stars {
+  position: absolute;
+  inset: 0 0 40% 46%;
+  background:
+    radial-gradient(circle, #fff 1.4px, transparent 1.8px) 20px 30px / 263px 191px,
+    radial-gradient(circle, #cdd6ff 1px, transparent 1.4px) 90px 80px / 179px 137px,
+    radial-gradient(circle, #fff 1px, transparent 1.4px) 140px 10px / 331px 223px;
+  opacity: var(--night);
+}
+
+/* ดวงอาทิตย์และพระจันทร์โค้งผ่านด้านขวา ไม่ผ่านหลังข้อความ */
+.orb {
+  position: absolute;
+  top: calc(44% - sin(var(--travel) * 180deg) * 28%);
+  left: calc(58% + var(--travel) * 36%);
+  width: 76px;
+  height: 76px;
+  margin: -38px;
+  border-radius: 50%;
+  background: #ffe680;
+  box-shadow: 0 0 50px 12px rgb(255 230 128 / 0.6);
+}
+
+.orb.moon {
+  background:
+    radial-gradient(circle at 30% 35%, #d8d4ba 0 8px, transparent 9px),
+    radial-gradient(circle at 62% 60%, #d8d4ba 0 11px, transparent 12px),
+    #f4f1dd;
+  box-shadow: 0 0 40px 4px rgb(244 241 221 / 0.35);
+}
+
+.our-shop {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: 244px;
+  height: 272px;
+  border: 4px solid var(--ink);
+  border-bottom: 0;
+  background: var(--yellow);
+  box-shadow: 0 0 calc(var(--night) * 130px) calc(var(--night) * 22px) rgb(255 214 10 / 0.6);
+}
+
+.our-sign {
+  display: grid;
+  place-items: center;
+  height: 66px;
+  background: var(--ink);
+  color: var(--yellow);
+  font-family: Kanit, sans-serif;
+  font-size: 27px;
+  font-weight: 700;
+}
+
+.our-sign em {
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--red);
+  color: #fff;
+  font-style: normal;
+}
+
+.awning {
+  height: 20px;
+  border-bottom: 4px solid var(--ink);
+  background: repeating-linear-gradient(90deg, #fff 0 20px, var(--red) 20px 40px);
+}
+
+.our-window {
+  position: absolute;
+  inset: 98px 14px 0;
+  border: 4px solid var(--ink);
+  border-bottom: 0;
+  background: #fffbe3;
+  overflow: hidden;
+}
+
+.our-window svg {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 176px;
+  transform: translateX(-50%);
+}
+
+.printing-sound {
+  position: absolute;
+  top: 104px;
+  right: -54px;
+  z-index: 3;
+  color: var(--ink);
+  font-size: 44px;
+  text-shadow:
+    3px 3px 0 var(--yellow),
+    -2px -2px 0 #fff,
+    2px -2px 0 #fff,
+    -2px 2px 0 #fff;
+  transform: rotate(-11deg);
+}
+
+.rider {
+  position: absolute;
+  bottom: 52px;
+  left: -130px;
+  z-index: 4;
+  width: 112px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .our-shop[data-printing] .our-paper {
+    animation: paper-out 2.6s linear infinite;
+  }
+
+  .printing-sound {
+    animation: rattle 2.6s infinite;
+  }
+
+  .rider {
+    animation: ride 13s linear infinite 2s;
+  }
+}
+
+@keyframes paper-out {
+  from {
+    transform: translateY(-44px);
+  }
+
+  75%,
+  to {
+    transform: none;
+  }
+}
+
+@keyframes rattle {
+  0%,
+  72% {
+    opacity: 1;
+    translate: 0;
+  }
+
+  8%,
+  24%,
+  40%,
+  56% {
+    translate: 2px -2px;
+  }
+
+  16%,
+  32%,
+  48%,
+  64% {
+    translate: -1px 1px;
+  }
+
+  80%,
+  96% {
+    opacity: 0;
+  }
+}
+
+@keyframes ride {
+  60%,
+  to {
+    transform: translateX(calc(100vw + 260px));
+  }
+}
+
+.chat {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 8px 20px 8px 16px;
+  border: var(--edge);
+  border-radius: 99px;
+  background: #06c755;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.chat:hover {
+  background: #05b34c;
+}
+
+@media (max-width: 820px) {
+  .brand small,
+  .site-header .rates-link {
+    display: none;
+  }
+
+  .brand strong {
+    font-size: 15px;
+    text-wrap: balance;
+  }
+
+  .site-header nav > * {
+    padding: 6px 9px;
+  }
+
+  .stars {
+    inset: 44% 0 30%;
+  }
+
+  .orb {
+    top: calc(57% - sin(var(--travel) * 180deg) * 8%);
+    left: calc(12% + var(--travel) * 76%);
+    width: 58px;
+    height: 58px;
+    margin: -29px;
+  }
+
+  .our-shop {
+    width: 200px;
+    height: 226px;
+  }
+
+  .our-sign {
+    height: 54px;
+    font-size: 22px;
+  }
+
+  .our-window {
+    inset: 86px 12px 0;
+  }
+
+  .our-window svg {
+    width: 146px;
+  }
+
+  .printing-sound {
+    right: -34px;
+    font-size: 36px;
+  }
+
+  .go {
+    min-height: 60px;
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 560px) {
+  /* เหลือแค่ไอคอน เพื่อไม่บังเนื้อหา */
+  .chat {
+    right: 14px;
+    bottom: 14px;
+    justify-content: center;
+    width: 58px;
+    height: 58px;
+    padding: 0;
+  }
+
+  .chat span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

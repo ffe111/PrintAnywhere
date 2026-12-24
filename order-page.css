@@ -1,0 +1,423 @@
+/* หน้าจ่ายเงินและติดตามออเดอร์ */
+.track-status {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 40px;
+  min-height: 340px;
+  padding: 0 var(--gutter);
+  border-bottom: 10px solid #11141f;
+}
+
+.track-copy {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  align-self: center;
+  max-width: 660px;
+  padding: 34px 0;
+}
+
+.track-status h1 {
+  font-size: clamp(30px, 4.4vw, 50px);
+  text-wrap: balance;
+}
+
+.track-status [role='status'] p {
+  font-size: 18px;
+}
+
+.track-status [data-problem] {
+  padding: 14px 18px;
+  border: 4px solid var(--red);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.track-shop {
+  position: relative;
+  margin-right: 40px;
+}
+
+.track-shop .stamp {
+  right: -40px;
+  bottom: 60px;
+}
+
+.track-status .rider {
+  bottom: -4px;
+}
+
+.track-status ol {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  max-width: 640px;
+  margin-top: 14px;
+}
+
+.track-status li {
+  padding-top: 8px;
+  border-top: 7px solid rgb(127 132 148 / 0.55);
+  font-size: 15px;
+}
+
+.track-status li[data-state='done'] {
+  border-color: currentcolor;
+}
+
+.track-status li[data-state='current'] {
+  border-color: var(--yellow);
+  font-weight: 600;
+}
+
+.track-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  align-items: start;
+  gap: 28px;
+  padding: 32px var(--gutter) 100px;
+}
+
+.track-main {
+  display: grid;
+  gap: 16px;
+}
+
+.card {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 24px;
+  border: var(--edge);
+  border-radius: 16px;
+  background: #fff;
+}
+
+.card h2 {
+  font-size: 27px;
+}
+
+.card form {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+}
+
+.address {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.muted,
+.keep-link p {
+  color: var(--muted);
+}
+
+.payment-body {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 28px;
+  width: 100%;
+}
+
+.payment-qr {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+}
+
+.payment-qr strong {
+  margin-top: 8px;
+  font-family: Kanit, sans-serif;
+  font-size: 38px;
+  line-height: 1.2;
+}
+
+.payment-qr span {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.qr {
+  width: 100%;
+  max-width: 260px;
+  border: var(--edge);
+  border-radius: 12px;
+}
+
+.payment form {
+  grid-template-rows: 1fr;
+}
+
+.slip-picker {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  padding: 14px;
+  border: 4px dashed var(--ink);
+  border-radius: 14px;
+  background: var(--cream);
+  text-align: center;
+}
+
+.slip-picker:hover {
+  background: var(--yellow-soft);
+}
+
+.slip-picker span,
+.method span {
+  display: grid;
+}
+
+.slip-picker b {
+  font-size: 19px;
+}
+
+.slip-picker img {
+  max-width: 100%;
+  max-height: 300px;
+  object-fit: contain;
+}
+
+.slip-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.slip-picker:has(:focus-visible) {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.choose-receive {
+  box-shadow: 7px 7px 0 var(--yellow);
+}
+
+.choose-receive fieldset {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.method {
+  position: relative;
+}
+
+.method input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.method span {
+  align-content: start;
+  height: 100%;
+  padding: 14px 16px;
+  border: var(--edge);
+  border-radius: 13px;
+  font-size: 14px;
+}
+
+.method b {
+  font-size: 18px;
+}
+
+.method:hover span {
+  background: var(--yellow-soft);
+}
+
+.method input:checked + span {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+
+.method input:focus-visible + span {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.choose-receive .booking {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.booking legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.address-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.address-fields .wide {
+  grid-column: 1 / -1;
+}
+
+.self-booking {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--yellow-soft);
+}
+
+.shop-location {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  width: 100%;
+  border: var(--edge);
+  border-radius: 13px;
+  overflow: hidden;
+}
+
+.shop-location iframe {
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  border: 0;
+  background: var(--ground);
+}
+
+.shop-location > div {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 8px;
+  padding: 16px;
+}
+
+.shop-location .map-link {
+  width: 100%;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+
+.shop-location .map-link:hover:not(:disabled) {
+  background: #34373c;
+}
+
+.address-fields textarea {
+  display: block;
+  resize: vertical;
+}
+
+.form-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.keep-link .copy {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+.track .receipt {
+  filter: drop-shadow(0 3px 5px rgb(23 24 26 / 0.2));
+}
+
+.receipt-files {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 0;
+  border-bottom: 1px dashed #8b929c;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.receipt-files b,
+.receipt-files small {
+  display: block;
+}
+
+.receipt-files small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.track-missing {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 90px 20px;
+  text-align: center;
+}
+
+@media (max-width: 860px) {
+  /* มือถือ: ร้านอยู่ใต้ข้อความ เห็นแค่ช่วงบนของร้าน */
+  .track-status {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .track-copy {
+    align-self: stretch;
+    max-width: none;
+  }
+
+  .track-shop {
+    align-self: center;
+    height: 176px;
+    margin: 0;
+  }
+
+  .track-status .orb,
+  .track-status .stars {
+    display: none;
+  }
+
+  .track-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 16px;
+  }
+}
+
+@media (max-width: 560px) {
+  .track-copy {
+    padding: 24px 0 20px;
+  }
+
+  .card {
+    padding: 18px 16px;
+  }
+
+  .payment-body,
+  .address-fields,
+  .shop-location,
+  .choose-receive fieldset {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .slip-picker {
+    min-height: 140px;
+  }
+
+  .form-buttons .button {
+    flex: 1;
+  }
+}
