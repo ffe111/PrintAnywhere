@@ -13,6 +13,11 @@ import { routes } from './routes.ts'
 export const router = createRouter({
   middleware: [
     staticFiles('./public', { index: false }),
+    // PDF.js โหลดเมื่อลูกค้าเลือกไฟล์ PDF เท่านั้น
+    staticFiles('./node_modules', {
+      index: false,
+      filter: (path) => path.replaceAll('\\', '/').startsWith('pdfjs-dist/'),
+    }),
     asyncContext(),
     loadScriptEntry(),
     render({ assets }),

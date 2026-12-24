@@ -322,7 +322,7 @@ body {
   line-height: 1.4;
 }
 
-.order p {
+.order > p {
   max-width: 34em;
   color: var(--muted);
 }
@@ -341,35 +341,6 @@ body {
 
 .order-button:hover {
   background: #a51d24;
-}
-
-.order-dialog {
-  width: min(440px, calc(100vw - 32px));
-  padding: 28px;
-  border: 0;
-  border-radius: 16px;
-  color: var(--ink);
-  text-align: left;
-}
-
-.order-dialog h2 {
-  font-size: 23px;
-}
-
-.order-dialog::backdrop {
-  background: rgb(23 24 26 / 0.6);
-}
-
-.order-dialog p {
-  margin-top: 6px;
-}
-
-.dialog-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 24px;
 }
 
 /* เรทราคา */

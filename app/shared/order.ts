@@ -1,6 +1,10 @@
 // รูปแบบข้อมูลออเดอร์ที่หน้าเว็บและหลังบ้านใช้ร่วมกัน
 
-import type { PrintJob, Quote } from './pricing.ts'
+import type { Paper, PrintJob, Quote } from './pricing.ts'
+import { isPhoto } from './sheets.ts'
+
+export const MAX_FILES = 50
+export const MAX_FILE_MB = 50
 
 export type OrderStatus =
   | 'slip_review'
@@ -52,6 +56,25 @@ export const RECEIVE_LABELS: Record<Receive['method'], string> = {
   pickup: 'รับหน้าร้าน',
   lineman: 'LINE MAN',
   grab: 'Grab',
+}
+
+export const PAPER_LABELS: Record<Paper, string> = {
+  a4: 'A4',
+  a5: 'A5',
+  'photo-4r': 'โฟโต้ 4R',
+  'photo-a4': 'โฟโต้ A4',
+}
+
+export function describeJob(job: PrintJob): string {
+  let photo = isPhoto(job.paper)
+  return [
+    PAPER_LABELS[job.paper],
+    !photo && (job.color === 'bw' ? 'ขาวดำ' : 'สี'),
+    !photo && (job.sides === 1 ? 'หน้าเดียว' : 'หน้า-หลัง'),
+    `${job.copies}\u00a0ชุด`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** สถานะถัดไปเมื่อแอดมินกดทำงานเสร็จ ขั้นตรวจสลิปแยกต่างหาก */

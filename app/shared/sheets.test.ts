@@ -1,0 +1,67 @@
+import * as assert from 'remix/assert'
+import { describe, it } from 'remix/test'
+
+import { DEFAULT_PRICES, quote, sheetCount } from './pricing.ts'
+import { toJobs, toSheets, type PageSettings } from './sheets.ts'
+
+const DAY = new Date('2026-12-25T12:00:00+07:00')
+
+function pages(count: number, base: Partial<PageSettings> = {}, changes: Record<number, Partial<PageSettings>> = {}) {
+  return Array.from({ length: count }, (_, index): PageSettings => ({
+    paper: 'a4',
+    color: 'bw',
+    sides: 1,
+    copies: 1,
+    ...base,
+    ...changes[index + 1],
+  }))
+}
+
+function summary(settings: PageSettings[]) {
+  return toJobs(settings).map((job) => `${job.pageRange} ${job.paper} ${job.color} ${job.sides} x${job.copies}`)
+}
+
+describe('toJobs', () => {
+  it('keeps a uniform file as one job', () => {
+    assert.deepEqual(summary(pages(10)), ['1-10 a4 bw 1 x1'])
+  })
+
+  it('collects single-sided pages with the same settings even when they are apart', () => {
+    assert.deepEqual(summary(pages(6, {}, { 2: { color: 'color' }, 5: { color: 'color' } })), [
+      '1, 3-4, 6 a4 bw 1 x1',
+      '2, 5 a4 color 1 x1',
+    ])
+  })
+
+  it('prints a double-sided sheet with one color page as a color sheet', () => {
+    let settings = pages(6, { sides: 2 }, { 3: { color: 'color' } })
+    assert.deepEqual(summary(settings), ['1-2 a4 bw 2 x1', '3-4 a4 color 2 x1', '5-6 a4 bw 2 x1'])
+    assert.deepEqual(toSheets(settings).map((sheet) => sheet.mixedColor), [false, true, false])
+    assert.equal(quote(toJobs(settings), DEFAULT_PRICES, DAY).total, 31)
+  })
+
+  it('does not merge double-sided runs that are interrupted', () => {
+    let jobs = toJobs(pages(7, { sides: 2 }, { 4: { paper: 'photo-4r' } }))
+    assert.deepEqual(jobs.map((job) => job.pageRange), ['1-3', '4', '5-7'])
+    assert.equal(jobs.reduce((sum, job) => sum + sheetCount(job), 0), 5)
+  })
+
+  it('does not put pages with different copies on one sheet', () => {
+    assert.deepEqual(summary(pages(2, { sides: 2 }, { 2: { copies: 3 } })), [
+      '1 a4 bw 2 x1',
+      '2 a4 bw 2 x3',
+    ])
+  })
+
+  it('always prints photo paper in color on one side', () => {
+    assert.deepEqual(summary(pages(2, { paper: 'photo-a4', sides: 2 })), ['1-2 photo-a4 color 1 x1'])
+  })
+
+  it('matches the sheet count that pricing uses', () => {
+    for (let count of [1, 2, 7, 20]) {
+      let settings = pages(count, { sides: 2, copies: 2 }, { 5: { color: 'color' } })
+      let priced = toJobs(settings).reduce((sum, job) => sum + sheetCount(job), 0)
+      assert.equal(priced, toSheets(settings).length * 2)
+    }
+  })
+})

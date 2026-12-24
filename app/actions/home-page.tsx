@@ -3,7 +3,7 @@ import type { Handle } from 'remix/component'
 import { formatBaht, type BulkTier, type PriceTable } from '../shared/pricing.ts'
 import { SHOP } from '../shared/shop.ts'
 import { Document } from './document.tsx'
-import { OrderButton } from './public/order-button.tsx'
+import { OrderFlow } from './public/order-flow.tsx'
 import { PriceCalculator } from './public/price-calculator.tsx'
 
 export function HomePage(handle: Handle<{ prices: PriceTable; now: Date }>) {
@@ -19,6 +19,7 @@ export function HomePage(handle: Handle<{ prices: PriceTable; now: Date }>) {
               content="สั่งปริ้นเอกสารและรูปภาพออนไลน์ เช็คราคาได้ทันที รับที่ร้านหรือให้ไรเดอร์ไปส่ง เปิด 24 ชม."
             />
             <link rel="stylesheet" href="/home.css" />
+            <link rel="stylesheet" href="/order.css" />
           </>
         }
       >
@@ -44,7 +45,7 @@ export function HomePage(handle: Handle<{ prices: PriceTable; now: Date }>) {
           <section class="order" aria-labelledby="order-title">
             <h2 id="order-title">มีไฟล์พร้อมแล้วใช่ไหม</h2>
             <p>ส่งไฟล์ เลือกกระดาษ แล้วรับที่ร้านหรือให้ LINE MAN หรือ Grab ไปส่ง</p>
-            <OrderButton />
+            <OrderFlow prices={prices} />
           </section>
 
           <section class="rates" id="rates" aria-labelledby="rates-title">

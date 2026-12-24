@@ -1,0 +1,629 @@
+/* ขั้นตอนสั่งพิมพ์ใน modal */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.order-dialog {
+  width: min(1240px, calc(100vw - 40px));
+  max-width: none;
+  height: calc(100dvh - 40px);
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  color: var(--ink);
+  text-align: left;
+  overflow: hidden;
+}
+
+.order-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.order-dialog::backdrop,
+.viewer::backdrop {
+  background: rgb(23 24 26 / 0.65);
+}
+
+.order-dialog p {
+  max-width: none;
+}
+
+.order-head,
+.order-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+}
+
+.order-head {
+  border-bottom: 1px solid var(--line);
+}
+
+.order-head h2 {
+  margin-right: auto;
+  font-size: 21px;
+}
+
+.close {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.close svg {
+  display: block;
+  margin: auto;
+}
+
+.close:hover {
+  background: var(--ground);
+}
+
+.order-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  min-height: 0;
+}
+
+.order-body[data-step='upload'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* อัพโหลด */
+.uploads {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 20px;
+  overflow-y: auto;
+  background: var(--ground);
+}
+
+.dropzone {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  min-height: 260px;
+  padding: 24px;
+  border: 3px dashed var(--ink);
+  border-radius: 16px;
+  background: var(--yellow-soft);
+  text-align: center;
+  cursor: pointer;
+}
+
+.dropzone:hover,
+[data-dragging] .dropzone {
+  background: var(--yellow);
+}
+
+.dropzone:has(:focus-visible) {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}
+
+.dropzone strong {
+  font-size: clamp(19px, 2.6vw, 26px);
+}
+
+[data-dragging] .uploads {
+  box-shadow: inset 0 0 0 4px var(--yellow);
+}
+
+.upload-messages {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.upload-messages li {
+  color: #8f1a20;
+}
+
+.upload header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.upload h3 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upload header > span {
+  flex: none;
+  color: var(--muted);
+}
+
+.upload header button,
+.link-button {
+  flex: none;
+  min-height: 36px;
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--red);
+  font-weight: 500;
+}
+
+.upload header button:hover,
+.link-button:hover {
+  background: #fbe3e4;
+}
+
+.sheet-note {
+  color: #8f1a20;
+  margin: 4px 0 8px;
+  font-size: 14px;
+}
+
+/* หน้าเอกสาร */
+.pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.pages li {
+  position: relative;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 250px;
+}
+
+.page {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  padding: 10px 10px 8px;
+  border: 3px solid transparent;
+  border-radius: 12px;
+  background: #e2e6eb;
+  text-align: left;
+}
+
+.page:hover {
+  border-color: #aeb5bf;
+}
+
+.page:focus-visible {
+  outline-offset: -3px;
+}
+
+.page[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--yellow);
+}
+
+.page-stage {
+  display: grid;
+  place-items: center;
+  height: 176px;
+}
+
+.page-label {
+  display: grid;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.page-label b {
+  font-size: 14px;
+}
+
+.zoom {
+  position: absolute;
+  right: 5px;
+  bottom: 24px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.zoom:hover {
+  background: rgb(23 24 26 / 0.12);
+}
+
+/* กระดาษ: สัดส่วนตามขนาดจริง เนื้อหาย่อให้พอดีแผ่น */
+.paper {
+  --ratio: calc(210 / 297);
+  display: grid;
+  place-items: center;
+  height: calc(100% * var(--scale, 1));
+  aspect-ratio: var(--ratio);
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(23 24 26 / 0.35);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  overflow: hidden;
+}
+
+.paper[data-paper='photo-4r'] {
+  --ratio: calc(4 / 6);
+}
+
+.page-stage .paper[data-paper='a5'] {
+  --scale: 0.82;
+}
+
+.page-stage .paper[data-paper='photo-4r'] {
+  --scale: 0.68;
+}
+
+.paper[data-landscape] {
+  width: calc(100% * var(--scale, 1));
+  height: auto;
+  aspect-ratio: calc(1 / var(--ratio));
+}
+
+.paper canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.paper[data-color='bw'] canvas {
+  filter: grayscale(1);
+}
+
+.paper[data-state='failed'] canvas {
+  display: none;
+}
+
+/* ตั้งค่า */
+.settings {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  padding: 20px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+}
+
+.settings-head h3 {
+  font-size: 19px;
+}
+
+.settings-head p,
+.settings-note {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.settings-head .link-button {
+  margin-left: -10px;
+}
+
+.settings fieldset {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings legend,
+.copies label {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 500;
+}
+
+.settings fieldset label {
+  position: relative;
+}
+
+.settings input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.settings fieldset span {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  padding: 6px 8px;
+  border: 1px solid #aeb5bf;
+  border-radius: 10px;
+}
+
+.settings fieldset label:hover span {
+  background: var(--yellow-soft);
+}
+
+.settings fieldset input:checked + span {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+
+.settings input:focus-visible + span {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.settings-note {
+  margin-top: -8px;
+}
+
+.copies {
+  display: grid;
+  justify-items: start;
+}
+
+.copies .stepper button {
+  width: 48px;
+}
+
+.copies .stepper input[type='number'] {
+  width: 104px;
+  min-height: 46px;
+  font-size: 20px;
+}
+
+.settings-done,
+.open-settings {
+  display: none;
+}
+
+.order-foot {
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+}
+
+.order-foot p:first-child {
+  display: grid;
+  flex: 1;
+  min-width: 150px;
+  line-height: 1.4;
+}
+
+.order-foot strong {
+  font-size: 23px;
+}
+
+.order-foot span,
+.not-ready {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.order-foot .primary {
+  min-width: 130px;
+}
+
+.not-ready {
+  width: 100%;
+  text-align: right;
+}
+
+/* สรุป */
+.order-body[data-step='summary'] {
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 32px;
+  padding: 28px;
+  overflow-y: auto;
+  background: var(--yellow);
+}
+
+.summary-files {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.summary-files section {
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.summary-files h3 {
+  overflow-wrap: anywhere;
+}
+
+.summary-files li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.summary-files small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.summary-files b {
+  white-space: nowrap;
+}
+
+.order-dialog .receipt {
+  align-self: start;
+  min-height: 0;
+  animation: none;
+}
+
+/* ดูหน้าใหญ่ */
+.viewer {
+  width: min(960px, calc(100vw - 24px));
+  max-width: none;
+  height: calc(100dvh - 24px);
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: #e2e6eb;
+  color: var(--ink);
+  overflow: hidden;
+}
+
+.viewer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.viewer-stage {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  padding: 16px;
+  container-type: size;
+}
+
+/* ขนาดใหญ่สุดที่ยังเห็นทั้งแผ่น */
+.viewer-stage .paper {
+  width: min(100cqw, 100cqh * var(--ratio));
+  height: auto;
+}
+
+.viewer-stage .paper[data-landscape] {
+  width: min(100cqw, 100cqh / var(--ratio));
+}
+
+.viewer-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--surface);
+}
+
+.viewer-bar .primary {
+  margin-left: auto;
+}
+
+@media (max-width: 860px) {
+  .order-dialog {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+
+  .order-head,
+  .order-foot {
+    padding: 8px 14px;
+  }
+
+  .order-body {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .uploads {
+    padding: 14px;
+  }
+
+  .pages {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 10px;
+  }
+
+  /* แผงตั้งค่าเลื่อนขึ้นจากด้านล่าง */
+  .settings {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 1;
+    max-height: 100%;
+    border-top: 3px solid var(--ink);
+    border-left: 0;
+    border-radius: 18px 18px 0 0;
+    background: var(--surface);
+    box-shadow: 0 -8px 30px rgb(23 24 26 / 0.25);
+    visibility: hidden;
+    transform: translateY(100%);
+  }
+
+  .settings.open {
+    visibility: visible;
+    transform: none;
+  }
+
+  .settings-done,
+  .open-settings {
+    display: inline-flex;
+  }
+
+  .order-foot p:first-child {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 12px;
+  }
+
+  .order-foot .button {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .order-body[data-step='summary'] {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 18px;
+    padding: 16px;
+  }
+
+  .not-ready {
+    text-align: left;
+  }
+
+  .viewer {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 860px) and (prefers-reduced-motion: no-preference) {
+  .settings {
+    transition:
+      transform 220ms ease-out,
+      visibility 220ms;
+  }
+}

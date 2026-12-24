@@ -2,13 +2,14 @@ import { clientEntry, on, ref, type Handle } from 'remix/component'
 
 import { routes } from '../../../routes.ts'
 import {
+  describeJob,
   nextStatus,
   RECEIVE_LABELS,
   type Order,
   type OrderEvent,
   type OrderStatus,
 } from '../../../shared/order.ts'
-import { formatBaht, RATE_LABELS, sheetCount, type PrintJob } from '../../../shared/pricing.ts'
+import { formatBaht, RATE_LABELS, sheetCount } from '../../../shared/pricing.ts'
 import { callApi } from './api.ts'
 
 const POLL_MS = 3000
@@ -655,19 +656,6 @@ function CopyButton(handle: Handle<{ text: string; label: string }>) {
       {result || 'คัดลอก'}
     </button>
   )
-}
-
-function describeJob(job: PrintJob): string {
-  let photo = job.paper === 'photo-4r' || job.paper === 'photo-a4'
-  let paper = { a4: 'A4', a5: 'A5', 'photo-a4': 'โฟโต้ A4', 'photo-4r': 'โฟโต้ 4R' }[job.paper]
-  return [
-    paper,
-    !photo && (job.color === 'bw' ? 'ขาวดำ' : 'สี'),
-    !photo && (job.sides === 1 ? 'หน้าเดียว' : 'หน้า-หลัง'),
-    `${job.copies}\u00a0ชุด`,
-  ]
-    .filter(Boolean)
-    .join(' · ')
 }
 
 function totalSheets(order: Order): number {

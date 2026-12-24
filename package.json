@@ -14,8 +14,9 @@
     "bun": ">=1.4.3"
   },
   "dependencies": {
-    "remix": "^3.5.0",
-    "cross-env": "^10.1.0"
+    "cross-env": "^10.1.0",
+    "pdfjs-dist": "^6.5.438",
+    "remix": "^3.5.0"
   },
   "devDependencies": {
     "@types/node": "latest",

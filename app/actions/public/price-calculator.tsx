@@ -3,12 +3,13 @@ import { clientEntry, on, ref, type Handle } from 'remix/component'
 import {
   formatBaht,
   quote,
-  RATE_LABELS,
   type Color,
   type Paper,
   type PriceTable,
 } from '../../shared/pricing.ts'
 import { SHOP } from '../../shared/shop.ts'
+import { printChoice } from './print-choice.ts'
+import { QuoteTable, ReceiptHead } from './receipt.tsx'
 
 const MAX_SHEETS = 9999
 
@@ -58,6 +59,7 @@ export const PriceCalculator = clientEntry(
                 color = (data.get('color') as Color | null) ?? color
                 if (data.has('sides')) sides = data.get('sides') === '2' ? 2 : 1
                 now = new Date()
+                if (paper !== 'other') Object.assign(printChoice, { paper, color, sides })
                 handle.update()
               }),
             ]}
@@ -145,14 +147,7 @@ export const PriceCalculator = clientEntry(
 
           <div class="printer">
             <div class="receipt" role="status" aria-label="ราคาประเมิน">
-              <img src="/logo.png" alt="" width={72} height={72} />
-              <strong>{SHOP.name}</strong>
-              <span class="receipt-address">
-                {SHOP.address}
-                <br />
-                โทร. {SHOP.phones[0]}
-              </span>
-              <span class="receipt-kind">ใบประเมินราคา</span>
+              <ReceiptHead kind="ใบประเมินราคา" />
               {renderResult()}
             </div>
           </div>
@@ -181,41 +176,7 @@ export const PriceCalculator = clientEntry(
           handle.props.prices,
           now,
         )
-        return (
-          <table>
-            <tbody>
-              {result.lines.map((line) => (
-                <tr key={line.rate}>
-                  <th scope="row">
-                    {RATE_LABELS[line.rate]}
-                    <small>
-                      {formatBaht(line.sheets)} แผ่น x {formatBaht(line.unitPrice)} บาท
-                    </small>
-                  </th>
-                  <td>{formatBaht(line.amount)}</td>
-                </tr>
-              ))}
-              {result.minimumTopUp > 0 && (
-                <tr>
-                  <th scope="row">
-                    ปรับเป็นขั้นต่ำ {formatBaht(handle.props.prices.nightMinimum)} บาท
-                    <small>ช่วง 21:00-7:00 น.</small>
-                  </th>
-                  <td>{formatBaht(result.minimumTopUp)}</td>
-                </tr>
-              )}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th scope="row">รวม</th>
-                <td>{formatBaht(result.total)} บาท</td>
-              </tr>
-              <tr class="receipt-note">
-                <td colSpan={2}>ยังไม่รวมค่าส่ง</td>
-              </tr>
-            </tfoot>
-          </table>
-        )
+        return <QuoteTable quote={result} nightMinimum={handle.props.prices.nightMinimum} />
       }
     }
   },
