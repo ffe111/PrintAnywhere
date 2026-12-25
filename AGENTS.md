@@ -36,7 +36,7 @@ Refer to `./.agents/skills/remix/SKILL.md` for the full Remix mental model and h
 - `app/actions/home-page.tsx` is the customer home page; `app/actions/public/order-flow.tsx` is the order modal (upload, preview, settings, summary, contact); `sheet-book.tsx` is its 3D sheet preview
 - `app/actions/orders/` is the payment and tracking page reached by the order token
 - `app/shared/` holds the order and pricing contract used by both server and browser; keep secrets out of it
-- `app/data/store.ts` defines the backend interface; see `requirement/backend-handoff.md`
+- `app/data/backend.ts` is the BFF HTTP client calling the Go backend under `backend/`; see `backend/AGENTS.md` and `backend/docs/api-handoff.md`
 - `app/assets.ts` owns the server-side asset pipeline used by the asset route and render middleware
 - Root `public/` contains static files served unchanged from the app root
 

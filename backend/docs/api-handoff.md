@@ -95,10 +95,10 @@ Notes:
 
 `Order`, `PrintFile`, `OrderEvent`, `Receive`, `PriceTable`, `PrintJob`, `PageSettings`, and `Quote` use the exact camelCase JSON field names defined in `app/shared/order.ts`, `app/shared/pricing.ts`, and `app/shared/sheets.ts`.
 
-## Wiring into Remix (`app/data/store.ts`)
+## Wiring into Remix (`app/data/backend.ts`)
 
-To connect the existing Remix UI to this backend:
-1. Implement `ShopStore` in `app/data/go-store.ts` calling the routes above (checking `body.ok`, forwarding admin bearer tokens from an `HttpOnly` cookie set on `/admin/login`).
-2. Swap `export const store` in `app/data/store.ts` to the new implementation.
-3. Update `app/actions/admin/login-page.tsx` and `app/actions/admin/controller.tsx` to authenticate via `/auth.login` and gate `/admin` + `/api/admin`.
-4. Replace `app/actions/orders/public/sample-qr.tsx` with a real PromptPay QR generator and remove mock routes/files once cut over.
+The Remix frontend is wired to this backend via:
+1. `app/data/backend.ts`: BFF HTTP client calling the routes above (checking `body.ok`, mapping error codes to HTTP statuses, forwarding admin bearer tokens, streaming files/slips).
+2. `app/data/admin-session.ts`: `HttpOnly` cookie session helper (`pa_admin_session`) with charset validation and scheme/`COOKIE_SECURE`-based `Secure` flag.
+3. `app/actions/admin/controller.tsx` and `app/actions/api/admin/controller.ts`: SSR and API auth gating against `/auth.login`, `/auth.me`, and `/auth.logout`.
+4. Remaining follow-up: replace `app/actions/orders/public/sample-qr.tsx` with a real PromptPay QR generator.
