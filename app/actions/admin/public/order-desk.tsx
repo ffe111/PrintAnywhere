@@ -23,6 +23,8 @@ import {
   mostLate,
   nextToDo,
   ordersIn,
+  searchOrders,
+  shortId,
   STAGE_LABELS,
   stageOf,
   waitedMinutes,
@@ -40,13 +42,16 @@ import {
 
 const POLL_MS = 3000
 const TOAST_MS = 7000
-const VERDICT_MS = 430
+const VERDICT_MS = 700
+/** ปุ่มขั้นถัดไปมาอยู่ที่เดิม เว้นช่วงไว้กันกดเบิ้ลข้ามขั้น */
+const SETTLE_MS = 700
 const DAY_MS = 24 * 60 * 60 * 1000
 
-interface Toast {
+/** สิ่งที่เพิ่งทำกับงานที่เปิดอยู่ ค้างไว้จนกว่าจะเปลี่ยนงาน */
+interface LastAction {
+  orderId: string
   text: string
-  error?: boolean
-  undo?: { orderId: string; eventAt: string }
+  eventAt: string
 }
 
 export const OrderDesk = clientEntry(
@@ -71,8 +76,14 @@ export const OrderDesk = clientEntry(
     let offline = false
     let rejecting = false
     let verdict: SlipVerdict | null = null
-    let toast: Toast | null = null
-    let toastTimer = 0
+    let lastAction: LastAction | null = null
+    /** เพิ่งทำเสร็จ ปุ่มยังไม่รับการกด */
+    let settling = false
+    /** งานที่เพิ่งย้ายกลุ่มในคิว */
+    let movedId: string | null = null
+    let problem = ''
+    let problemTimer = 0
+    let searchInput: HTMLInputElement
     let knock: Order | null = null
     let knockTimer = 0
     let history: HTMLDialogElement
@@ -109,6 +120,10 @@ export const OrderDesk = clientEntry(
           }
           if (event.key === '2') {
             document.querySelector<HTMLButtonElement>('.reject-toggle')?.click()
+          }
+          if (event.key === '/') {
+            event.preventDefault()
+            searchInput.focus()
           }
         },
         { signal: handle.signal },
@@ -150,11 +165,11 @@ export const OrderDesk = clientEntry(
       }, TOAST_MS)
     }
 
-    function show(next: Toast) {
-      toast = next
-      clearTimeout(toastTimer)
-      toastTimer = window.setTimeout(() => {
-        toast = null
+    function showProblem(error: unknown) {
+      problem = (error as Error).message
+      clearTimeout(problemTimer)
+      problemTimer = window.setTimeout(() => {
+        problem = ''
         handle.update()
       }, TOAST_MS)
     }
@@ -162,6 +177,8 @@ export const OrderDesk = clientEntry(
     function select(id: string | null) {
       selectedId = id
       rejecting = false
+      lastAction = null
+      movedId = null
       let url = new URL(window.location.href)
       if (id) url.searchParams.set('order', id)
       else url.searchParams.delete('order')
@@ -172,7 +189,21 @@ export const OrderDesk = clientEntry(
       select(id)
       opened = true
       view = 'one'
-      handle.update()
+      showSelectedRow()
+    }
+
+    /** แถวของงานที่เปิดอยู่อาจย้ายกลุ่มไปนอกจอ */
+    async function showSelectedRow() {
+      await handle.update()
+      document.querySelector('.order-row[aria-current]')?.scrollIntoView({ block: 'nearest' })
+    }
+
+    function settle() {
+      settling = true
+      setTimeout(() => {
+        settling = false
+        if (!handle.signal.aborted) handle.update()
+      }, SETTLE_MS)
     }
 
     function replace(updated: Order) {
@@ -190,7 +221,7 @@ export const OrderDesk = clientEntry(
         await work()
       } catch (error) {
         if (leftForLogin(error)) return
-        show({ text: (error as Error).message, error: true })
+        showProblem(error)
       }
       revision++
       verdict = null
@@ -198,10 +229,9 @@ export const OrderDesk = clientEntry(
       await refresh()
     }
 
-    /** ทำงานหนึ่งขั้นให้เสร็จ แล้วไปงานถัดไป */
+    /** ทำงานหนึ่งขั้นให้เสร็จ แล้วอยู่ที่งานเดิม พนักงานเลือกเองว่าจะไปงานไหนต่อ */
     function finish(order: Order, href: string, body: unknown, message: string, result?: SlipVerdict) {
       return run(async () => {
-        let stage = stageOf(order)
         if (result === 'approved') playStamp()
         verdict = result ?? null
         handle.update()
@@ -212,21 +242,23 @@ export const OrderDesk = clientEntry(
           new Promise((resolve) => setTimeout(resolve, pause)),
         ])
         replace(updated)
-        select(nextToDo(orders, now, stage)?.id ?? null)
-        if (!selectedId) opened = false
-        show({
-          text: `${order.customer.name}: ${message}`,
-          undo: { orderId: order.id, eventAt: updated.events.at(-1)!.at },
-        })
+        verdict = null
+        rejecting = false
+        lastAction = { orderId: order.id, text: message, eventAt: updated.events.at(-1)!.at }
+        movedId = order.id
+        settle()
+        await showSelectedRow()
       })
     }
 
-    function undo({ orderId, eventAt }: { orderId: string; eventAt: string }) {
+    function undo({ orderId, eventAt }: LastAction) {
       return run(async () => {
         let href = routes.adminApi.undo.href({ orderId })
         replace(await callApi<Order>(href, { method: 'POST', body: { eventAt } }))
-        toast = null
-        select(orderId)
+        lastAction = null
+        movedId = orderId
+        settle()
+        await showSelectedRow()
       })
     }
 
@@ -238,15 +270,18 @@ export const OrderDesk = clientEntry(
     /** total เป็น null เมื่อไม่ลด */
     function setDiscount(order: Order, total: number | null) {
       let href = routes.adminApi.setDiscount.href({ orderId: order.id })
-      let message = total === null ? 'แจ้งว่าไม่ลดราคา' : `ลดเหลือ ${formatBaht(total)} บาท`
+      let message = 
+        total === null
+          ? 'แจ้งลูกค้าแล้วว่าไม่ลดราคา'
+          : `ลดเหลือ ${formatBaht(total)} บาทแล้ว รอลูกค้าจ่าย`
       return finish(order, href, { total }, message)
     }
 
     function review(order: Order, reason?: string) {
       let href = routes.adminApi.reviewSlip.href({ orderId: order.id })
       return reason === undefined
-        ? finish(order, href, { approved: true }, 'สลิปผ่าน ส่งไปปริ้น', 'approved')
-        : finish(order, href, { approved: false, reason }, `สลิปไม่ผ่าน ${reason}`, 'rejected')
+        ? finish(order, href, { approved: true }, 'สลิปผ่านแล้ว ต่อไปปริ้นงานนี้', 'approved')
+        : finish(order, href, { approved: false, reason }, `แจ้งลูกค้าแล้วว่าสลิปไม่ผ่าน: ${reason}`, 'rejected')
     }
 
     /** ขึ้นว่าติ๊กแล้วทันที และติ๊กรัวๆ ได้โดยไม่ต้องรอเซิร์ฟเวอร์ */
@@ -264,7 +299,7 @@ export const OrderDesk = clientEntry(
         })
       } catch (error) {
         if (leftForLogin(error)) return
-        show({ text: (error as Error).message, error: true })
+        showProblem(error)
       }
       savingTicks--
       revision++
@@ -295,29 +330,31 @@ export const OrderDesk = clientEntry(
           <span>
             <b>
               {late
-                ? `${late.customer.name} รอ ${waitedMinutes(late, now)} นาทีแล้ว`
+                ? `${shortId(late)} รอ ${waitedMinutes(late, now)} นาทีแล้ว`
                 : `เหลืออีก ${count} งาน`}
             </b>
-            {late ? 'กดเพื่อทำงานนี้ก่อน' : `ต่อไป ${STAGE_LABELS[stageOf(target)]} ${target.customer.name}`}
+            {late ? 'กดเพื่อทำงานนี้ก่อน' : `ต่อไป ${STAGE_LABELS[stageOf(target)]} ${shortId(target)}`}
           </span>
         </button>
       )
     }
 
-    function renderRow(order: Order) {
+    function renderRow(order: Order, term = '') {
       return (
         <li key={order.id}>
           <button
             type="button"
-            class="order-row"
+            class={order.id === movedId ? 'order-row moved' : 'order-row'}
             aria-current={order.id === selectedId ? 'true' : undefined}
             mix={on('click', () => open(order.id))}
           >
+            <b class="number">{markMatch(shortId(order), term)}</b>
             <strong>{order.customer.name}</strong>
             <span class={isLate(order, now) ? 'wait late' : 'wait'}>{waitText(order, now)}</span>
             <small>
-              {formatBaht(totalSheets(order))} แผ่น ·{' '}
-              {receiveText(order)}
+              {term
+                ? STAGE_LABELS[stageOf(order)]
+                : `${formatBaht(totalSheets(order))} แผ่น · ${receiveText(order)}`}
             </small>
             <small>{formatBaht(order.quote.total)} บาท</small>
           </button>
@@ -329,50 +366,76 @@ export const OrderDesk = clientEntry(
       let group = ordersIn(stage, orders, now)
       return (
         <section key={stage}>
-          <h2>
+          <h2 class={group.length === 0 ? 'none' : undefined}>
             {STAGE_LABELS[stage]} <span>{group.length}</span>
           </h2>
-          {group.length > 0 ? <ul>{group.map(renderRow)}</ul> : <p class="empty">ไม่มีงานค้าง</p>}
+          {group.length > 0 && <ul>{group.map((order) => renderRow(order))}</ul>}
         </section>
       )
     }
 
+    function clearSearch() {
+      search = ''
+      searchInput.value = ''
+    }
+
     function renderQueue() {
-      let term = search.trim().toLowerCase()
-      let found = orders.filter(({ id, customer }) =>
-        [id, customer.name, customer.phone, customer.phone.replaceAll('-', '')].some((value) =>
-          value.toLowerCase().includes(term),
-        ),
-      )
+      let term = search.trim()
+      let found = searchOrders(orders, term)
       let done = ordersIn('done', orders, now)
       return (
         <nav class="queue" aria-label="คิวงาน">
           {renderMate()}
-          <input
-            type="search"
-            aria-label="ค้นหาออเดอร์"
-            placeholder="ค้นหาชื่อ เบอร์โทร หรือเลขออเดอร์"
-            mix={on('input', (event) => {
-              search = event.currentTarget.value
-              handle.update()
+          <form
+            class="find"
+            role="search"
+            mix={on('submit', (event) => {
+              event.preventDefault()
+              let first = searchOrders(orders, search)[0]
+              if (!search.trim() || !first) return
+              clearSearch()
+              searchInput.blur()
+              open(first.id)
             })}
-          />
+          >
+            <input
+              type="search"
+              aria-label="ค้นหาออเดอร์ กด Enter เพื่อเปิดรายการแรก"
+              placeholder="เลขออเดอร์ ชื่อ หรือเบอร์โทร"
+              autoComplete="off"
+              mix={[
+                ref((node) => {
+                  searchInput = node as HTMLInputElement
+                }),
+                on('input', (event) => {
+                  search = event.currentTarget.value
+                  handle.update()
+                }),
+                on('keydown', (event) => {
+                  if (event.key !== 'Escape') return
+                  clearSearch()
+                  handle.update()
+                }),
+              ]}
+            />
+            <kbd aria-hidden="true">/</kbd>
+          </form>
           {term ? (
             <section key="found">
               <h2>
                 ผลค้นหา <span>{found.length}</span>
               </h2>
-              {found.length > 0 ? <ul>{found.map(renderRow)}</ul> : <p class="empty">ไม่พบออเดอร์นี้</p>}
+              {found.length > 0 ? <ul>{found.map((order) => renderRow(order, term))}</ul> : <p class="empty">ไม่พบออเดอร์นี้</p>}
             </section>
           ) : (
             <>
               {WORK_STAGES.map(renderGroup)}
               {renderGroup('customer')}
-              <details key="done">
+              <details key="done" open={done.some((order) => order.id === selectedId)}>
                 <summary>
                   {STAGE_LABELS.done} {done.length}
                 </summary>
-                <ul>{done.map(renderRow)}</ul>
+                <ul>{done.map((order) => renderRow(order))}</ul>
               </details>
             </>
           )}
@@ -380,23 +443,46 @@ export const OrderDesk = clientEntry(
       )
     }
 
+    /** ไปงานอื่นเมื่อพนักงานกดเองเท่านั้น */
+    function renderNextJob(order: Order) {
+      let others = orders.filter((other) => other.id !== order.id)
+      let next = nextToDo(others, now, stageOf(order))
+      if (!next) return <p class="rest">ไม่มีงานอื่นค้างแล้ว</p>
+      return (
+        <button type="button" class="button next-job" mix={on('click', () => open(next.id))}>
+          งานถัดไป <b>{shortId(next)}</b> <span>{STAGE_LABELS[stageOf(next)]}</span> →
+        </button>
+      )
+    }
+
     function renderActions(order: Order) {
+      let locked = busy || settling
       if (order.status === 'awaiting_payment') {
+        let pending = isPricePending(order)
         return (
           <>
             {order.discount !== 'declined' && (
               <button
                 type="button"
                 class="button reject-toggle"
-                disabled={busy}
+                disabled={locked}
                 mix={on('click', () => void setDiscount(order, null))}
               >
                 ไม่ลด <kbd>2</kbd>
               </button>
             )}
-            <button type="submit" form="discount-form" class="action" disabled={busy}>
-              {isPricePending(order) ? 'ใช้ราคานี้' : 'แก้ราคา'} <kbd>1</kbd>
-            </button>
+            {pending ? (
+              <button type="submit" form="discount-form" class="action" disabled={locked}>
+                ใช้ราคานี้ <kbd>1</kbd>
+              </button>
+            ) : (
+              <>
+                <button type="submit" form="discount-form" class="button" disabled={locked}>
+                  แก้ราคา
+                </button>
+                {renderNextJob(order)}
+              </>
+            )}
           </>
         )
       }
@@ -407,7 +493,7 @@ export const OrderDesk = clientEntry(
               type="button"
               class="button reject-toggle"
               aria-expanded={rejecting ? 'true' : 'false'}
-              disabled={busy}
+              disabled={locked}
               mix={on('click', () => {
                 rejecting = !rejecting
                 handle.update()
@@ -419,13 +505,13 @@ export const OrderDesk = clientEntry(
               key={order.id}
               label="กดค้าง ถ้ายอดตรง"
               shortcut="1"
-              disabled={busy}
+              disabled={locked}
               onHold={() => void review(order)}
             />
           </>
         )
       }
-      if (!nextStatus(order)) return null
+      if (!nextStatus(order)) return renderNextJob(order)
 
       let jobs = order.files.flatMap((file) => file.jobs.map((_, index) => jobKey(file.id, index)))
       let left = jobs.filter((job) => !order.printed.includes(job)).length
@@ -444,10 +530,11 @@ export const OrderDesk = clientEntry(
       return (
         <>
           {blocked && <p>เหลืออีก {left} รายการ</p>}
+          {order.status === 'delivering' && renderNextJob(order)}
           <button
             type="button"
             class="action"
-            disabled={busy || blocked}
+            disabled={locked || blocked}
             mix={on('click', () => void advance(order, message))}
           >
             {label} <kbd>1</kbd>
@@ -464,7 +551,7 @@ export const OrderDesk = clientEntry(
         steps.unshift('ราคา')
         if (order.status !== 'awaiting_payment') current++
       }
-      let actions = renderActions(order)
+      let undoable = lastAction?.eventAt === order.events.at(-1)?.at ? lastAction : null
       return (
         <main class="desk" key={order.id} aria-labelledby="desk-title">
           <header>
@@ -478,8 +565,9 @@ export const OrderDesk = clientEntry(
             >
               ← คิวงาน
             </button>
-            <h1 id="desk-title">{order.customer.name}</h1>
-            <span>{order.id}</span>
+            <h1 id="desk-title">
+              {order.id} <small>{order.customer.name}</small>
+            </h1>
             <a href={`tel:${order.customer.phone.replaceAll('-', '')}`}>{order.customer.phone}</a>
             <span>{order.receive ? describeReceive(order.receive) : receiveText(order)}</span>
             <button type="button" class="link" mix={on('click', () => history.showModal())}>
@@ -498,6 +586,22 @@ export const OrderDesk = clientEntry(
             </ol>
           </header>
           <div class="desk-body">
+            <div role="status">
+              {lastAction && (
+                <p class="last-action">
+                  <b>{lastAction.text}</b>
+                  {undoable && (
+                    <button
+                      type="button"
+                      disabled={busy || settling}
+                      mix={on('click', () => void undo(undoable))}
+                    >
+                      ย้อนกลับ
+                    </button>
+                  )}
+                </p>
+              )}
+            </div>
             {order.status === 'awaiting_payment' ? (
               <DiscountPanel
                 order={order}
@@ -520,10 +624,13 @@ export const OrderDesk = clientEntry(
             ) : stage === 'customer' ? (
               <CustomerPanel order={order} />
             ) : (
-              <p class="big-note">งานนี้เสร็จแล้ว</p>
+              <div class="finished">
+                <NightMate mood="happy" />
+                <p>งานนี้เสร็จแล้ว</p>
+              </div>
             )}
           </div>
-          {actions && <footer class="desk-actions">{actions}</footer>}
+          <footer class="desk-actions">{renderActions(order)}</footer>
         </main>
       )
     }
@@ -542,10 +649,12 @@ export const OrderDesk = clientEntry(
                 {group.map((order) => (
                   <article key={order.id} class={isLate(order, now) ? 'card late' : 'card'}>
                     <header>
-                      <span>{order.id}</span>
+                      <span>{formatBaht(order.quote.total)} บาท</span>
                       <span>{waitText(order, now)}</span>
                     </header>
-                    <h3>{order.customer.name}</h3>
+                    <h3>
+                      {shortId(order)} <small>{order.customer.name}</small>
+                    </h3>
                     <ul>
                       {stage === 'print' ? (
                         order.files.flatMap((file) =>
@@ -595,7 +704,6 @@ export const OrderDesk = clientEntry(
           now - Date.parse(approved.at) < DAY_MS
         )
       })
-      let undoable = toast?.undo
 
       return (
         <>
@@ -673,9 +781,9 @@ export const OrderDesk = clientEntry(
                 </span>
                 <p>
                   <b>
-                    {knock.customer.name} {isPricePending(knock) ? 'ขอส่วนลด' : 'แนบสลิปแล้ว'}
+                    {shortId(knock)} {isPricePending(knock) ? 'ขอส่วนลด' : 'แนบสลิปแล้ว'}
                   </b>
-                  {formatBaht(knock.quote.total)} บาท · {formatBaht(totalSheets(knock))} แผ่น
+                  {knock.customer.name} · {formatBaht(knock.quote.total)} บาท · {formatBaht(totalSheets(knock))} แผ่น
                 </p>
                 <button
                   type="button"
@@ -690,22 +798,27 @@ export const OrderDesk = clientEntry(
                 </button>
               </div>
             )}
-            {toast && (
-              <div class={toast.error ? 'toast error' : 'toast'}>
-                <span>{toast.text}</span>
-                {undoable && (
-                  <button type="button" disabled={busy} mix={on('click', () => void undo(undoable))}>
-                    ย้อนกลับ
-                  </button>
-                )}
-              </div>
-            )}
+            {problem && <p class="toast">{problem}</p>}
           </div>
         </>
       )
     }
   },
 )
+
+/** เน้นเลขส่วนที่ตรงกับคำค้น */
+function markMatch(number: string, term: string) {
+  let digits = term.replace(/^pa-?/i, '')
+  let at = digits ? number.indexOf(digits) : -1
+  if (at === -1) return number
+  return (
+    <>
+      {number.slice(0, at)}
+      <mark>{digits}</mark>
+      {number.slice(at + digits.length)}
+    </>
+  )
+}
 
 /** งานที่ลูกค้าเพิ่งส่งมาและรอร้านตอบ */
 function needsReply(order: Order): boolean {
@@ -722,7 +835,7 @@ function waitText(order: Order, now: number): string {
   if (order.status === 'slip_rejected') return 'รอสลิปใหม่'
   if (order.status === 'done') return 'เสร็จแล้ว'
   if (order.status === 'awaiting_payment' && !isPricePending(order)) return 'รอจ่ายเงิน'
-  return `รอ ${waitedMinutes(order, now)} นาที`
+  return `${waitedMinutes(order, now)} นาที`
 }
 
 function totalSheets(order: Order): number {

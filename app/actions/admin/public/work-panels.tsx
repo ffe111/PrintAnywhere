@@ -122,9 +122,7 @@ export function DiscountPanel(handle: Handle<{ order: Order; onAgree: (total: nu
       <>
         <p class="big-note">
           {order.discount === 'requested' ? (
-            <>
-              ลูกค้าจะทักมาใน LINE พร้อมเลข <strong>{order.id}</strong>
-            </>
+            `ลูกค้าจะทักมาใน LINE พร้อมเลข ${order.id}`
           ) : agreed === null ? (
             'แจ้งลูกค้าว่าไม่ลดแล้ว รอลูกค้าจ่ายราคาปกติ เปลี่ยนใจใส่ราคาใหม่ได้'
           ) : (

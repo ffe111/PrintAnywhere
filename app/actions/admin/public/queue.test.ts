@@ -2,7 +2,7 @@ import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
 import type { Order, OrderEvent, OrderStatus, Receive } from '../../../shared/order.ts'
-import { isLate, mostLate, nextToDo, ordersIn, stageOf, waitedMinutes } from './queue.ts'
+import { isLate, mostLate, nextToDo, ordersIn, searchOrders, stageOf, waitedMinutes } from './queue.ts'
 
 const NOW = Date.parse('2026-12-25T03:00:00+07:00')
 
@@ -45,6 +45,20 @@ describe('admin queue', () => {
     let paid = order('paid', 'printing', [['slip_approved', 1]])
     assert.equal(nextToDo([asking, paid], NOW)?.id, 'paid')
     assert.equal(nextToDo([asking], NOW)?.id, 'ask')
+  })
+
+  it('finds an order by number, name or phone', () => {
+    let make = (id: string, name: string, phone: string): Order => ({
+      ...order(id, 'printing', []),
+      customer: { name, phone },
+    })
+    let orders = [make('PA-10561', 'มินตรา', '081-105-6000'), make('PA-1056', 'Thanakrit', '099-999-9999')]
+    let find = (input: string) => searchOrders(orders, input).map(({ id }) => id)
+    assert.deepEqual(find('1056'), ['PA-1056', 'PA-10561'])
+    assert.deepEqual(find('pa-1056'), ['PA-1056', 'PA-10561'])
+    assert.deepEqual(find('THANA'), ['PA-1056'])
+    assert.deepEqual(find('099-999'), ['PA-1056'])
+    assert.deepEqual(find('ไม่มี'), [])
   })
 
   it('counts waiting time from when the order entered its stage', () => {
