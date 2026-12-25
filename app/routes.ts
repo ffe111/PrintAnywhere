@@ -9,6 +9,8 @@ export const routes = route({
     orders: get('/'),
     prices: get('/prices'),
     login: get('/login'),
+    submitLogin: post('/login'),
+    logout: post('/logout'),
   }),
   adminApi: route('/api/admin', {
     orders: get('/orders'),
@@ -23,11 +25,5 @@ export const routes = route({
     show: get('/:token'),
     slip: post('/:token/slip'),
     receive: put('/:token/receive'),
-  }),
-  // ใช้กับ mock-up เท่านั้น ลบเมื่อต่อหลังบ้านจริง
-  mockApi: route('/api/mock', {
-    order: post('/orders'),
-    slip: post('/orders/:orderId/slip'),
-    reset: post('/reset'),
   }),
 })

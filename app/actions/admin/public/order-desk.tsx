@@ -11,7 +11,7 @@ import {
   type OrderStatus,
 } from '../../../shared/order.ts'
 import { formatBaht, RATE_LABELS, sheetCount } from '../../../shared/pricing.ts'
-import { callApi } from '../../public/api.ts'
+import { ApiError, callApi } from '../../public/api.ts'
 import { CopyButton } from '../../public/copy-button.tsx'
 
 const POLL_MS = 3000
@@ -62,16 +62,30 @@ export const OrderDesk = clientEntry(
     let rejectDialog: HTMLDialogElement
     // เพิ่มทุกครั้งที่แอดมินสั่งงาน เพื่อทิ้งผล poll ที่เริ่มก่อนหน้านั้น
     let revision = 0
+    let timer: ReturnType<typeof setInterval> | null = null
+
+    function handleUnauthorized() {
+      if (timer) {
+        clearInterval(timer)
+        timer = null
+      }
+      window.location.assign(routes.admin.login.href())
+    }
 
     handle.queueTask(() => {
       let polling = false
-      let timer = setInterval(async () => {
-        if (polling || busy) return
+      timer = setInterval(async () => {
+        if (document.hidden || polling || busy) return
         polling = true
         await refresh()
         polling = false
       }, POLL_MS)
-      handle.signal.addEventListener('abort', () => clearInterval(timer))
+      handle.signal.addEventListener('abort', () => {
+        if (timer) {
+          clearInterval(timer)
+          timer = null
+        }
+      })
     })
 
     async function refresh() {
@@ -85,8 +99,13 @@ export const OrderDesk = clientEntry(
           announceNewSlips(latest)
           orders = latest
         }
-      } catch {
-        offline = true
+      } catch (error) {
+        if (handle.signal.aborted) return
+        if (error instanceof ApiError && error.status === 401) {
+          handleUnauthorized()
+          return
+        }
+        if (startedAt === revision) offline = true
       }
       if (!handle.signal.aborted) handle.update()
     }
@@ -147,15 +166,21 @@ export const OrderDesk = clientEntry(
       try {
         await work()
       } catch (error) {
+        if (handle.signal.aborted) return
+        if (error instanceof ApiError && error.status === 401) {
+          busy = false
+          handleUnauthorized()
+          return
+        }
         notify({ text: (error as Error).message, error: true })
       }
       revision++
       busy = false
-      await refresh()
+      if (!handle.signal.aborted) await refresh()
     }
 
     async function change(href: string, body: unknown) {
-      let updated = await callApi<Order>(href, { method: 'POST', body })
+      let updated = await callApi<Order>(href, { method: 'POST', body, signal: handle.signal })
       orders = orders.map((order) => (order.id === updated.id ? updated : order))
     }
 
@@ -189,21 +214,7 @@ export const OrderDesk = clientEntry(
         )
       }
       if (order.status === 'slip_rejected') {
-        return (
-          <>
-            <p>รอลูกค้าแนบสลิปใหม่</p>
-            <button
-              type="button"
-              class="button mock"
-              disabled={busy}
-              mix={on('click', () =>
-                run(() => callApi(routes.mockApi.slip.href({ orderId }), { method: 'POST' })),
-              )}
-            >
-              จำลองลูกค้าแนบสลิปใหม่
-            </button>
-          </>
-        )
+        return <p>รอลูกค้าแนบสลิปใหม่</p>
       }
       if (order.status === 'ready' && !order.receive) {
         return <p>ลูกค้ายังไม่เลือกวิธีรับ โทรถามหรือส่งลิงก์ติดตามให้ลูกค้าเลือก</p>
@@ -253,29 +264,7 @@ export const OrderDesk = clientEntry(
 
       return (
         <>
-          <div class="mock-bar">
-            <span>ข้อมูลตัวอย่าง</span>
-            <button
-              type="button"
-              disabled={busy}
-              mix={on('click', () =>
-                run(() => callApi(routes.mockApi.order.href(), { method: 'POST' })),
-              )}
-            >
-              จำลองออเดอร์เข้า
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              mix={on('click', () =>
-                run(async () => {
-                  await callApi(routes.mockApi.reset.href(), { method: 'POST' })
-                  orders = await callApi<Order[]>(routes.adminApi.orders.href())
-                }),
-              )}
-            >
-              เริ่มข้อมูลใหม่
-            </button>
+          <div class="desk-bar">
             <button
               type="button"
               class="sound"
@@ -387,7 +376,15 @@ export const OrderDesk = clientEntry(
                   </header>
                   <ol class="messages">
                     {selected.events.map((event, index) => (
-                      <Message key={index} order={selected} event={event} index={index} />
+                      <Message
+                        key={index}
+                        order={selected}
+                        event={event}
+                        index={index}
+                        onSlipError={() => {
+                          void refresh()
+                        }}
+                      />
                     ))}
                   </ol>
                   <div class="actions">{renderActions(selected)}</div>
@@ -472,9 +469,11 @@ const scrollToLatest = ref((node) => {
   list.scrollTop = list.scrollHeight
 })
 
-function Message(handle: Handle<{ order: Order; event: OrderEvent; index: number }>) {
+function Message(
+  handle: Handle<{ order: Order; event: OrderEvent; index: number; onSlipError: () => void }>,
+) {
   return () => {
-    let { order, event, index } = handle.props
+    let { order, event, index, onSlipError } = handle.props
     let time = <time dateTime={event.at}>{formatTime(event.at)}</time>
 
     if (event.type === 'ordered') {
@@ -532,6 +531,9 @@ function Message(handle: Handle<{ order: Order; event: OrderEvent; index: number
                   alt="สลิปโอนเงิน กดเพื่อดูภาพเต็ม"
                   width={210}
                   height={266}
+                  mix={on('error', () => {
+                    onSlipError()
+                  })}
                 />
               </a>
             )}

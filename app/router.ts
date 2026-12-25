@@ -1,12 +1,13 @@
 import { createRouter, type RouterContext } from 'remix/router'
 import { asyncContext } from 'remix/middleware/async-context'
+import { cop } from 'remix/middleware/cop'
 import { render } from 'remix/middleware/render'
 import { staticFiles } from 'remix/middleware/static'
 
 import adminController from './actions/admin/controller.tsx'
 import adminApiController from './actions/api/admin/controller.ts'
-import mockApiController from './actions/api/mock/controller.ts'
 import orderApiController from './actions/api/orders/controller.ts'
+import { failure } from './actions/api/responses.ts'
 import controller from './actions/controller.tsx'
 import { assets, loadScriptEntry } from './assets.ts'
 import { routes } from './routes.ts'
@@ -20,6 +21,15 @@ export const router = createRouter({
       filter: (path) => path.replaceAll('\\', '/').startsWith('pdfjs-dist/'),
     }),
     asyncContext(),
+    cop({
+      onDeny: (_reason, context) =>
+        context.url.pathname.startsWith('/api/')
+          ? failure('ไม่อนุญาตให้เรียกข้ามโดเมน', 403)
+          : new Response('ไม่อนุญาตให้เรียกข้ามโดเมน', {
+              status: 403,
+              headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+            }),
+    }),
     loadScriptEntry(),
     render({ assets }),
   ],
@@ -37,4 +47,3 @@ router.map(routes, controller)
 router.map(routes.admin, adminController)
 router.map(routes.adminApi, adminApiController)
 router.map(routes.orderApi, orderApiController)
-router.map(routes.mockApi, mockApiController)

@@ -1,8 +1,9 @@
 import { createController } from 'remix/router'
 
 import { assets } from '../assets.ts'
-import { store } from '../data/store.ts'
+import { BackendError, backend } from '../data/backend.ts'
 import { routes } from '../routes.ts'
+import { renderServiceError } from './document.tsx'
 import { HomePage } from './home-page.tsx'
 import { OrderNotFoundPage, OrderPage } from './orders/order-page.tsx'
 
@@ -12,22 +13,36 @@ export default createController(routes, {
       return (await assets.fetch(context.request)) ?? new Response('Not Found', { status: 404 })
     },
     async home(context) {
-      return context.render(<HomePage prices={await store.getPrices()} now={new Date()} />)
+      try {
+        return context.render(
+          <HomePage prices={await backend.getPrices(context.request.signal)} now={new Date()} />,
+        )
+      } catch (error) {
+        if (error instanceof BackendError) return renderServiceError(context, error)
+        throw error
+      }
     },
     async order(context) {
-      let order = await store.getOrderByToken(context.params.token)
       let headers = {
         'Cache-Control': 'no-store',
-        // รหัสในลิงก์เปิดออเดอร์ได้ จึงไม่ส่งต่อไปเว็บอื่นและไม่ให้ค้นเจอ
         'Referrer-Policy': 'no-referrer',
         'X-Robots-Tag': 'noindex',
       }
-      return order
-        ? context.render(
-            <OrderPage order={order} nightMinimum={(await store.getPrices()).nightMinimum} />,
-            { headers },
-          )
-        : context.render(<OrderNotFoundPage />, { headers, status: 404 })
+      try {
+        let order = await backend.getOrderByToken(context.params.token, context.request.signal)
+        return order
+          ? context.render(
+              <OrderPage
+                order={order}
+                nightMinimum={(await backend.getPrices(context.request.signal)).nightMinimum}
+              />,
+              { headers },
+            )
+          : context.render(<OrderNotFoundPage />, { headers, status: 404 })
+      } catch (error) {
+        if (error instanceof BackendError) return renderServiceError(context, error, { headers })
+        throw error
+      }
     },
   },
 })

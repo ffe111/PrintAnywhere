@@ -31,9 +31,11 @@ export function AdminLayout(
                 ราคา
               </a>
             </nav>
-            <a class="logout" href={routes.admin.login.href()}>
-              ออกจากระบบ
-            </a>
+            <form class="logout" action={routes.admin.logout.href()} method="post">
+              <button class="logout-button" type="submit">
+                ออกจากระบบ
+              </button>
+            </form>
           </header>
           {children}
         </div>
