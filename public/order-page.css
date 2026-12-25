@@ -175,62 +175,88 @@
   width: 100%;
 }
 
-/* คุยราคา */
-.discount {
-  box-shadow: 7px 7px 0 var(--yellow);
+/* คุยราคา: โครงเดียวกับการ์ดจ่ายเงิน */
+.deal-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 260px;
+  aspect-ratio: 1;
+  border: var(--edge);
+  border-radius: 12px;
+  background:
+    linear-gradient(var(--yellow) 45%, transparent 0),
+    radial-gradient(circle, #f0b800 2.1px, transparent 2.6px) 0 0 / 13px 13px,
+    radial-gradient(circle, #f0b800 2.1px, transparent 2.6px) 6.5px 6.5px / 13px 13px,
+    var(--yellow);
+}
+
+.deal-art .mate-face {
+  width: 72%;
+  margin-top: 12%;
+}
+
+.payment-qr .percent {
+  position: absolute;
+  top: 7%;
+  right: 8%;
+  width: 78px;
+  height: 78px;
+  border-width: 5px;
+  color: #fff;
+  font-size: 41px;
 }
 
 .line-chat {
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
-  align-items: center;
-  gap: 28px;
-  width: 100%;
+  grid-template-rows: 1fr auto;
+  gap: 16px;
 }
 
-.line-chat figure {
+.line-message {
   display: grid;
-  justify-items: center;
-  margin: 0;
-  font-size: 14px;
-}
-
-.line-chat svg {
-  display: block;
-  width: 100%;
-  margin-bottom: 6px;
-  border: var(--edge);
-  border-radius: 12px;
-}
-
-.line-chat > div {
-  display: grid;
-  justify-items: start;
+  align-content: center;
+  justify-items: end;
   gap: 10px;
+  min-height: 220px;
+  padding: 18px 26px 18px 18px;
+  border: var(--edge);
+  border-radius: 14px;
+  background: var(--cream);
 }
 
-/* ข้อความในแชท หางอยู่ฝั่งขวาเหมือนข้อความที่เราส่ง */
-.line-chat blockquote {
+.line-message p {
+  width: 100%;
+  text-align: center;
+}
+
+.line-message p b {
+  display: block;
+  font-size: 19px;
+}
+
+/* หางอยู่ฝั่งขวาเหมือนข้อความที่เราส่งเอง */
+.line-message blockquote {
   position: relative;
-  margin: 0 14px 0 0;
-  padding: 12px 16px;
+  margin: 0;
+  padding: 11px 16px;
   border: var(--edge);
   border-radius: 16px;
   background: #c5f2d3;
-  font-size: 18px;
   font-weight: 600;
 }
 
-.line-chat blockquote span {
+.line-message blockquote span {
   white-space: nowrap;
 }
 
-.line-chat blockquote::after {
+.line-message blockquote::after {
   position: absolute;
-  top: 14px;
-  right: -10px;
-  width: 14px;
-  height: 14px;
+  top: 13px;
+  right: -9px;
+  width: 13px;
+  height: 13px;
   border: solid var(--ink);
   border-width: 3px 3px 0 0;
   background: #c5f2d3;
@@ -238,30 +264,36 @@
   transform: rotate(45deg);
 }
 
-.button.line {
-  display: none;
-  width: 100%;
+.line-message .copy {
+  min-width: 104px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.line-chat > .button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
   background: #06c755;
 }
 
-.button.line:hover {
+.line-chat > .button:hover {
   background: #05b34c;
 }
 
-/* จอสัมผัสมีแอป LINE ในเครื่อง ไม่ต้องสแกน */
-@media (hover: none) {
-  .line-chat {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .line-chat figure {
-    display: none;
-  }
-
-  .button.line {
-    display: grid;
-    place-items: center;
-  }
+.skip-waiting {
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: -10px;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .address {
@@ -607,8 +639,21 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .slip-picker {
+  .slip-picker,
+  .line-message {
     min-height: 140px;
+  }
+
+  .deal-art {
+    max-width: 200px;
+  }
+
+  .payment-qr .percent {
+    top: 5%;
+    right: 5%;
+    width: 62px;
+    height: 62px;
+    font-size: 32px;
   }
 
   .form-buttons .button {

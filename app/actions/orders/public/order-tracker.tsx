@@ -19,7 +19,7 @@ import { callApi, uploadForm } from '../../public/api.ts'
 import { AskDiscount } from '../../public/ask-discount.tsx'
 import { CopyButton } from '../../public/copy-button.tsx'
 import { KrudProgress } from '../../public/krud.tsx'
-import type { Mood } from '../../public/night-mate.tsx'
+import { NightMate, type Mood } from '../../public/night-mate.tsx'
 import { QuoteTable, ReceiptHead } from '../../public/receipt.tsx'
 import { RiderLogo } from '../../public/rider-logo.tsx'
 import { bangkokMinutes, skyAt } from '../../public/sky.ts'
@@ -158,13 +158,22 @@ export const OrderTracker = clientEntry(
 
     function renderDiscount() {
       return (
-        <section class="card discount" aria-labelledby="discount-title">
-          <h2 id="discount-title">คุยราคากับร้าน</h2>
-          <LineChat order={order} />
-          <p class="muted">ตกลงราคากันแล้ว หน้านี้จะขึ้นยอดใหม่ให้เอง กลับมาจ่ายได้จากลิงก์เดิม</p>
+        <section class="card payment" aria-labelledby="discount-title">
+          <h2 id="discount-title">คุยราคาแล้วค่อยจ่าย</h2>
+          <div class="payment-body">
+            <div class="payment-qr">
+              <div class="deal-art" aria-hidden="true">
+                <NightMate mood="awake" />
+                <span class="percent">%</span>
+              </div>
+              <strong>{formatBaht(order.quote.total)} บาท</strong>
+              <span>ราคาปกติ ยังไม่รวมค่าส่ง</span>
+            </div>
+            <LineChat order={order} />
+          </div>
           <button
             type="button"
-            class="button"
+            class="skip-waiting"
             disabled={busy}
             mix={on('click', () => void setAskDiscount(false))}
           >
@@ -531,7 +540,7 @@ export const OrderTracker = clientEntry(
 function nightMate(order: Order): [mood: Mood, says: string] {
   switch (order.status) {
     case 'awaiting_payment':
-      if (order.discount === 'requested') return ['awake', 'รอคุยราคาอยู่ ทักมาเลย']
+      if (order.discount === 'requested') return ['awake', 'ทักมาคุยราคากันได้เลย']
       if (order.discount === 'agreed') return ['happy', 'ลดให้แล้ว โอนมาได้เลย']
       return ['awake', 'โอนแล้วแนบสลิปมาได้เลย พี่รออยู่']
     case 'slip_review':
