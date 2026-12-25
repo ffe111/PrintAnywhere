@@ -1,6 +1,7 @@
 import { serve } from 'remix/node-fetch-server'
 
 import { assets } from './app/assets.ts'
+import { resolveClientIp, runWithClientIp } from './app/data/backend.ts'
 import { router } from './app/router.ts'
 
 const port = process.env.PORT ? Number.parseInt(process.env.PORT, 10) : 44100
@@ -8,11 +9,15 @@ const hmrProxyPort = process.env.HMR_PROXY_PORT
   ? Number.parseInt(process.env.HMR_PROXY_PORT, 10)
   : null
 const isHmr = process.env.REMIX_NODE_HMR === '1'
+const trustProxy = isHmr || process.env.TRUST_PROXY === 'true'
 
 const server = await serve({
   port,
-  trustProxy: isHmr,
-  fetch: router.fetch,
+  trustProxy,
+  fetch: (request, client) =>
+    runWithClientIp(resolveClientIp(request, client.address, trustProxy), () =>
+      router.fetch(request),
+    ),
 })
 
 if (isHmr) {

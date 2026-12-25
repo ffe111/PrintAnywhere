@@ -7,7 +7,7 @@ import type { Order } from '../shared/order.ts'
 import { DEFAULT_PRICES } from '../shared/pricing.ts'
 import type { PageSettings } from '../shared/sheets.ts'
 import { adminSessionCookie, clearAdminCookie, getAdminToken, serializeAdminCookie } from './admin-session.ts'
-import { BackendError, backend, callGo, mapGoErrorStatus } from './backend.ts'
+import { BackendError, backend, callGo, mapGoErrorStatus, resolveClientIp, runWithClientIp } from './backend.ts'
 
 const ORIGINAL_FETCH = globalThis.fetch
 const ORIGINAL_BACKEND_URL = process.env.BACKEND_URL
@@ -60,6 +60,7 @@ describe('backend client contract', () => {
     assert.equal(mapGoErrorStatus('NOT_FOUND'), 404)
     assert.equal(mapGoErrorStatus('CONFLICT'), 409)
     assert.equal(mapGoErrorStatus('FILE_TOO_LARGE'), 413)
+    assert.equal(mapGoErrorStatus('TOO_MANY_REQUESTS'), 429)
     assert.equal(mapGoErrorStatus('UNAVAILABLE'), 503)
     assert.equal(mapGoErrorStatus('UNKNOWN_CODE'), 500)
   })
@@ -556,6 +557,61 @@ describe('admin auth, streaming, error propagation, and COP', () => {
     assert.equal(logoutRes.status, 303)
     assert.equal(logoutRes.headers.get('Location'), routes.admin.login.href())
     assert.match(logoutRes.headers.get('Set-Cookie') ?? '', /Max-Age=0/i)
+  })
+
+  it('forwards client IP to Go /auth.login and renders 429 on TOO_MANY_REQUESTS', async () => {
+    let seenForwardedFor: string | null = null
+    globalThis.fetch = async (input, init) => {
+      let path = new URL(String(input)).pathname
+      if (path === '/auth.login') {
+        seenForwardedFor = new Headers(init?.headers).get('X-Forwarded-For')
+        return Response.json({
+          ok: false,
+          error: {
+            code: 'TOO_MANY_REQUESTS',
+            message: 'ลองเข้าสู่ระบบผิดหลายครั้ง กรุณารอสักครู่แล้วลองใหม่',
+          },
+        })
+      }
+      throw new Error(`unexpected call ${path}`)
+    }
+
+    let res = await runWithClientIp('203.0.113.7', () =>
+      router.fetch(
+        new Request(new URL(routes.admin.submitLogin.href(), 'http://localhost'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'username=admin&password=bad',
+        }),
+      ),
+    )
+
+    assert.equal(seenForwardedFor, '203.0.113.7')
+    assert.equal(res.status, 429)
+    assert.match(await res.text(), /ลองเข้าสู่ระบบผิดหลายครั้ง/)
+  })
+
+  it('resolves client IP preferring x-real-ip and rightmost x-forwarded-for over Forwarded', () => {
+    let reqWithAll = new Request('http://localhost/admin/login', {
+      headers: {
+        Forwarded: 'for=1.2.3.4',
+        'X-Forwarded-For': '5.6.7.8, 203.0.113.9',
+      },
+    })
+    assert.equal(resolveClientIp(reqWithAll, '1.2.3.4', false), '1.2.3.4')
+    assert.equal(resolveClientIp(reqWithAll, '1.2.3.4', true), '203.0.113.9')
+
+    let reqWithRealIp = new Request('http://localhost/admin/login', {
+      headers: {
+        Forwarded: 'for=1.2.3.4',
+        'X-Forwarded-For': '5.6.7.8',
+        'X-Real-Ip': '203.0.113.8',
+      },
+    })
+    assert.equal(resolveClientIp(reqWithRealIp, '1.2.3.4', true), '203.0.113.8')
+
+    let reqNoProxyHeaders = new Request('http://localhost/admin/login')
+    assert.equal(resolveClientIp(reqNoProxyHeaders, '198.51.100.4', true), '198.51.100.4')
   })
 
   it('rejects missing or non-string advance.from with 400 without hitting Go', async () => {

@@ -1,9 +1,36 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+
 import { getContext } from 'remix/middleware/async-context'
 
 import type { Order, OrderStatus, Receive } from '../shared/order.ts'
 import type { PriceTable } from '../shared/pricing.ts'
 import type { PageSettings } from '../shared/sheets.ts'
 import { getAdminToken } from './admin-session.ts'
+
+const clientIpStorage = new AsyncLocalStorage<string>()
+
+export function runWithClientIp<T>(ip: string, work: () => T): T {
+  return clientIpStorage.run(ip, work)
+}
+
+export function resolveClientIp(
+  request: Request,
+  clientAddress: string,
+  trustProxy: boolean,
+): string {
+  if (!trustProxy) return clientAddress
+  let realIp = request.headers.get('x-real-ip')?.trim()
+  if (realIp) return realIp
+  let xff = request.headers.get('x-forwarded-for')
+  if (xff) {
+    let parts = xff.split(',')
+    for (let i = parts.length - 1; i >= 0; i--) {
+      let candidate = parts[i].trim()
+      if (candidate) return candidate
+    }
+  }
+  return clientAddress
+}
 
 // --- Types & errors ---
 
@@ -50,6 +77,8 @@ export function mapGoErrorStatus(code: string): number {
       return 409
     case 'FILE_TOO_LARGE':
       return 413
+    case 'TOO_MANY_REQUESTS':
+      return 429
     case 'UNAVAILABLE':
       return 503
     default:
@@ -95,6 +124,8 @@ async function fetchGo(
     throw new BackendError('UNAUTHORIZED', 'กรุณาเข้าสู่ระบบก่อนใช้งาน', 401)
   }
   if (token) headers.set('Authorization', `Bearer ${token}`)
+  let clientIp = clientIpStorage.getStore()?.trim()
+  if (clientIp) headers.set('X-Forwarded-For', clientIp)
 
   let signal = resolveSignal(init.signal)
   try {
