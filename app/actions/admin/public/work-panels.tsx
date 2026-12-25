@@ -43,17 +43,19 @@ export function SlipPanel(
         </div>
         <div>
           <p class="amount-due">
-            ต้องได้รับ <strong>{formatBaht(order.quote.total)}</strong> บาท
+            <span>ต้องได้รับ</span> <strong>{formatBaht(order.quote.total)}</strong> บาท
           </p>
-          <ul class="slip-hints">
-            <li>
-              ลูกค้าสั่งเมื่อ <b>{formatDateTime(order.createdAt)}</b>
-            </li>
-            <li>
-              แนบสลิปเมื่อ <b>{formatDateTime(uploadedAt)}</b>
-            </li>
-            <li>ดูว่าเงินเข้าบัญชีร้าน และเวลาโอนอยู่หลังเวลาสั่ง</li>
-          </ul>
+          {!rejecting && (
+            <ul class="slip-hints">
+              <li>
+                ลูกค้าสั่งเมื่อ <b>{formatDateTime(order.createdAt)}</b>
+              </li>
+              <li>
+                แนบสลิปเมื่อ <b>{formatDateTime(uploadedAt)}</b>
+              </li>
+              <li>ดูว่าเงินเข้าบัญชีร้าน และเวลาโอนอยู่หลังเวลาสั่ง</li>
+            </ul>
+          )}
           {rejecting && (
             <form
               class="reject-reasons"
@@ -100,7 +102,7 @@ export function SlipPanel(
   }
 }
 
-/** ใบงานปริ้น ติ๊กทีละรายการ แถบครืดดดยาวตามจำนวนแผ่นที่เสร็จ */
+/** ใบงานปริ้น ถ้ามีหลายรายการให้ติ๊กทีละรายการ แถบครืดดดยาวตามจำนวนแผ่นที่เสร็จ */
 export function PrintPanel(
   handle: Handle<{ order: Order; onToggle: (job: string, printed: boolean) => void }>,
 ) {
@@ -118,12 +120,14 @@ export function PrintPanel(
 
     return (
       <>
-        <div class="print-progress">
-          <Krud percent={(finished / total) * 100} />
-          <p role="status">
-            {formatBaht(finished)}/{formatBaht(total)} แผ่น
-          </p>
-        </div>
+        {jobs.length > 1 && (
+          <div class="print-progress">
+            <Krud percent={(finished / total) * 100} />
+            <p role="status">
+              {formatBaht(finished)}/{formatBaht(total)} แผ่น
+            </p>
+          </div>
+        )}
         <ul class="print-jobs">
           {jobs.map(({ file, job, key }) => {
             let printed = order.printed.includes(key)
@@ -141,24 +145,26 @@ export function PrintPanel(
                   </p>
                 </div>
                 <div class="print-links">
-                  <a class="button" href={href} target="_blank" rel="noreferrer">
+                  <a class="button open-file" href={href} target="_blank" rel="noreferrer">
                     เปิดไฟล์
                   </a>
                   <a href={`${href}?download`} download={file.name}>
                     ดาวน์โหลด
                   </a>
                 </div>
-                <label class="tick">
-                  <input
-                    type="checkbox"
-                    checked={printed}
-                    mix={on('change', (event) => {
-                      justTicked = event.currentTarget.checked ? key : null
-                      onToggle(key, event.currentTarget.checked)
-                    })}
-                  />
-                  ปริ้นแล้ว
-                </label>
+                {jobs.length > 1 && (
+                  <label class="tick">
+                    <input
+                      type="checkbox"
+                      checked={printed}
+                      mix={on('change', (event) => {
+                        justTicked = event.currentTarget.checked ? key : null
+                        onToggle(key, event.currentTarget.checked)
+                      })}
+                    />
+                    ปริ้นแล้ว
+                  </label>
+                )}
                 {justTicked === key && printed && (
                   <span class="sfx pop" aria-hidden="true">
                     แชะ!

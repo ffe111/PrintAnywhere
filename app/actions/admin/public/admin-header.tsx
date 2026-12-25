@@ -1,7 +1,7 @@
 import { clientEntry, on, type Handle, type RemixNode } from 'remix/component'
 
 import { routes } from '../../../routes.ts'
-import { SoundToggle } from '../../public/sound-toggle.tsx'
+import { SoundAlert } from './sound-alert.tsx'
 
 export function AdminHeader(
   handle: Handle<{ current: 'orders' | 'prices'; dark: boolean; children?: RemixNode }>,
@@ -27,7 +27,7 @@ export function AdminHeader(
         </nav>
         {children}
         <div class="topbar-tools">
-          {current === 'orders' && <SoundToggle />}
+          {current === 'orders' && <SoundAlert />}
           <ThemeToggle dark={dark} />
           <form class="logout" action={routes.admin.logout.href()} method="post">
             <button type="submit">ออกจากระบบ</button>

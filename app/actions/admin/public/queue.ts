@@ -51,6 +51,15 @@ export function waitedMinutes(order: Order, now: number): number {
   return Math.max(0, Math.floor((now - Date.parse(entered?.at ?? order.createdAt)) / 60_000))
 }
 
+/** "2 ชม. 32 นาที" อ่านเร็วกว่า "152 นาที" */
+export function formatWait(minutes: number): string {
+  if (minutes < 60) return `${minutes} นาที`
+  let hours = Math.floor(minutes / 60)
+  if (hours >= 24) return `${Math.floor(hours / 24)} วัน`
+  let rest = minutes % 60
+  return rest ? `${hours} ชม. ${rest} นาที` : `${hours} ชม.`
+}
+
 export function isLate(order: Order, now: number): boolean {
   let limit = LATE_AFTER[stageOf(order)]
   return order.status !== 'delivering' && limit !== undefined && waitedMinutes(order, now) >= limit

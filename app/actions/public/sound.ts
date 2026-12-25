@@ -11,9 +11,13 @@ export function toggleSound() {
     void audio.close()
     audio = null
   } else {
-    audio = new AudioContext()
+    turnOnSound()
     playStamp()
   }
+}
+
+export function turnOnSound() {
+  audio ??= new AudioContext()
 }
 
 /** ครืด: กระดาษไหลออกจากเครื่อง ยิ่ง intensity (0-1) มาก เสียงยิ่งสูง */

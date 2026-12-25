@@ -16,8 +16,9 @@ import { RollingNumber } from '../../public/rolling-number.tsx'
 import { playKnock, playStamp, playTick } from '../../public/sound.ts'
 import { AdminHeader } from './admin-header.tsx'
 import { acceptsShortcut, HoldButton } from './hold-button.tsx'
-import { OrderHistory } from './order-history.tsx'
+import { OrderInfo } from './order-info.tsx'
 import {
+  formatWait,
   isLate,
   mostLate,
   nextToDo,
@@ -73,7 +74,6 @@ export const OrderDesk = clientEntry(
     let toastTimer = 0
     let knock: Order | null = null
     let knockTimer = 0
-    let history: HTMLDialogElement
     // เพิ่มทุกครั้งที่แอดมินสั่งงาน เพื่อทิ้งผล poll ที่เริ่มก่อนหน้านั้น
     let revision = 0
     let savingTicks = 0
@@ -284,12 +284,10 @@ export const OrderDesk = clientEntry(
         <button type="button" class="mate" mix={on('click', () => open(target.id))}>
           <NightMate mood={late ? 'worried' : 'awake'} />
           <span>
-            <b>
-              {late
-                ? `${late.customer.name} รอ ${waitedMinutes(late, now)} นาทีแล้ว`
-                : `เหลืออีก ${count} งาน`}
-            </b>
-            {late ? 'กดเพื่อทำงานนี้ก่อน' : `ต่อไป ${STAGE_LABELS[stageOf(target)]} ${target.customer.name}`}
+            <b>เหลืออีก {count} งาน</b>
+            <span>
+              {late ? 'รอนานสุด' : 'ต่อไป'} {target.customer.name}
+            </span>
           </span>
         </button>
       )
@@ -319,11 +317,11 @@ export const OrderDesk = clientEntry(
     function renderGroup(stage: Stage) {
       let group = ordersIn(stage, orders, now)
       return (
-        <section key={stage}>
+        <section key={stage} data-empty={group.length === 0 ? 'true' : undefined}>
           <h2>
             {STAGE_LABELS[stage]} <span>{group.length}</span>
           </h2>
-          {group.length > 0 ? <ul>{group.map(renderRow)}</ul> : <p class="empty">ไม่มีงานค้าง</p>}
+          {group.length > 0 && <ul>{group.map(renderRow)}</ul>}
         </section>
       )
     }
@@ -385,26 +383,29 @@ export const OrderDesk = clientEntry(
                 handle.update()
               })}
             >
-              {rejecting ? 'ยกเลิก' : 'ไม่ผ่าน'} <kbd>2</kbd>
+              {rejecting ? 'กลับไปตรวจ' : 'ไม่ผ่าน'} <kbd>2</kbd>
             </button>
-            <HoldButton
-              key={order.id}
-              label="กดค้าง ถ้ายอดตรง"
-              shortcut="1"
-              disabled={busy}
-              onHold={() => void review(order)}
-            />
+            {!rejecting && (
+              <HoldButton
+                key={order.id}
+                label="กดค้าง ถ้ายอดตรง"
+                shortcut="1"
+                disabled={busy}
+                onHold={() => void review(order)}
+              />
+            )}
           </>
         )
       }
       if (!nextStatus(order)) return null
 
       let jobs = order.files.flatMap((file) => file.jobs.map((_, index) => jobKey(file.id, index)))
-      let left = jobs.filter((job) => !order.printed.includes(job)).length
+      // มีรายการเดียว ปุ่มปริ้นเสร็จก็พอ ไม่ต้องติ๊กซ้ำ
+      let left = jobs.length > 1 ? jobs.filter((job) => !order.printed.includes(job)).length : 0
       let rider = order.receive ? RECEIVE_LABELS[order.receive.method] : ''
       let [label, message] =
         order.status === 'printing'
-          ? ['ปริ้นครบแล้ว', 'ปริ้นเสร็จ รอส่งมอบ']
+          ? [jobs.length > 1 ? 'ปริ้นครบแล้ว' : 'ปริ้นเสร็จแล้ว', 'ปริ้นเสร็จ รอส่งมอบ']
           : order.status === 'delivering'
             ? ['ส่งถึงแล้ว', 'ส่งถึงลูกค้าแล้ว']
             : order.receive?.method === 'pickup'
@@ -415,7 +416,7 @@ export const OrderDesk = clientEntry(
       let blocked = order.status === 'printing' && left > 0
       return (
         <>
-          {blocked && <p>เหลืออีก {left} รายการ</p>}
+          {blocked && <p>ติ๊กอีก {left} รายการก่อน</p>}
           <button
             type="button"
             class="action"
@@ -447,13 +448,9 @@ export const OrderDesk = clientEntry(
             </button>
             <h1 id="desk-title">{order.customer.name}</h1>
             <span>{order.id}</span>
-            <a href={`tel:${order.customer.phone.replaceAll('-', '')}`}>{order.customer.phone}</a>
-            <span>{order.receive ? describeReceive(order.receive) : 'ยังไม่เลือกวิธีรับ'}</span>
-            <button type="button" class="link" mix={on('click', () => history.showModal())}>
-              ประวัติออเดอร์
-            </button>
+            <span class={isLate(order, now) ? 'wait late' : 'wait'}>{waitText(order, now)}</span>
             <ol class="path" aria-label="ขั้นของงาน">
-              {['สลิป', 'ปริ้น', 'ส่งมอบ'].map((step, index) => (
+              {['ตรวจสลิป', 'ปริ้น', 'ส่งมอบ'].map((step, index) => (
                 <li
                   key={step}
                   data-state={index < current ? 'past' : index === current ? 'now' : undefined}
@@ -465,25 +462,28 @@ export const OrderDesk = clientEntry(
             </ol>
           </header>
           <div class="desk-body">
-            {stage === 'slip' ? (
-              <SlipPanel
-                order={order}
-                verdict={verdict}
-                rejecting={rejecting}
-                onReject={(reason) => void review(order, reason)}
-              />
-            ) : stage === 'print' ? (
-              <PrintPanel
-                order={order}
-                onToggle={(job, printed) => void togglePrinted(order, job, printed)}
-              />
-            ) : stage === 'handover' && order.receive ? (
-              <HandoverPanel order={order} receive={order.receive} />
-            ) : stage === 'customer' ? (
-              <CustomerPanel order={order} />
-            ) : (
-              <p class="big-note">งานนี้เสร็จแล้ว</p>
-            )}
+            <div class="desk-task">
+              {stage === 'slip' ? (
+                <SlipPanel
+                  order={order}
+                  verdict={verdict}
+                  rejecting={rejecting}
+                  onReject={(reason) => void review(order, reason)}
+                />
+              ) : stage === 'print' ? (
+                <PrintPanel
+                  order={order}
+                  onToggle={(job, printed) => void togglePrinted(order, job, printed)}
+                />
+              ) : stage === 'handover' && order.receive ? (
+                <HandoverPanel order={order} receive={order.receive} />
+              ) : stage === 'customer' ? (
+                <CustomerPanel order={order} />
+              ) : (
+                <p class="big-note">งานนี้เสร็จแล้ว</p>
+              )}
+            </div>
+            <OrderInfo order={order} />
           </div>
           {actions && <footer class="desk-actions">{actions}</footer>}
         </main>
@@ -493,7 +493,7 @@ export const OrderDesk = clientEntry(
     function renderBoard() {
       return (
         <main class="board" aria-label="กระดานงาน">
-          {WORK_STAGES.map((stage) => {
+          {[...WORK_STAGES, 'customer' as const].map((stage) => {
             let group = ordersIn(stage, orders, now)
             return (
               <section key={stage}>
@@ -527,11 +527,19 @@ export const OrderDesk = clientEntry(
                           ต้องได้รับ <b>{formatBaht(order.quote.total)} บาท</b>
                         </li>
                       ) : (
-                        <li>{order.receive && describeReceive(order.receive)}</li>
+                        <li>{order.receive ? describeReceive(order.receive) : 'ยังไม่เลือกวิธีรับ'}</li>
                       )}
                     </ul>
-                    <button type="button" class="button primary" mix={on('click', () => open(order.id))}>
-                      {stage === 'slip' ? 'ตรวจสลิป' : stage === 'print' ? 'เปิดใบงาน' : order.status === 'delivering' ? 'ดูการส่ง' : 'ส่งมอบ'}
+                    <button type="button" class="button" mix={on('click', () => open(order.id))}>
+                      {stage === 'slip'
+                        ? 'ตรวจสลิป'
+                        : stage === 'print'
+                          ? 'เปิดใบงาน'
+                          : stage === 'customer'
+                            ? 'ติดต่อลูกค้า'
+                            : order.status === 'delivering'
+                              ? 'ดูการส่ง'
+                              : 'ส่งมอบ'}
                     </button>
                   </article>
                 ))}
@@ -607,22 +615,6 @@ export const OrderDesk = clientEntry(
             </div>
           )}
 
-          <dialog
-            class="history"
-            aria-labelledby="history-title"
-            mix={ref((node) => {
-              history = node as HTMLDialogElement
-            })}
-          >
-            <header>
-              <h2 id="history-title">ประวัติ {selected?.id}</h2>
-              <button type="button" class="button" mix={on('click', () => history.close())}>
-                ปิด
-              </button>
-            </header>
-            {selected && <OrderHistory order={selected} />}
-          </dialog>
-
           <div role="status">
             {knock && (
               <div class="knock" key={`${knock.id}-${knock.events.length}`}>
@@ -667,7 +659,8 @@ function waitText(order: Order, now: number): string {
   if (order.status === 'delivering') return 'กำลังส่ง'
   if (order.status === 'slip_rejected') return 'รอสลิปใหม่'
   if (order.status === 'done') return 'เสร็จแล้ว'
-  return `รอ ${waitedMinutes(order, now)} นาที`
+  let minutes = waitedMinutes(order, now)
+  return minutes < 1 ? 'เพิ่งเข้ามา' : `รอ ${formatWait(minutes)}`
 }
 
 function totalSheets(order: Order): number {

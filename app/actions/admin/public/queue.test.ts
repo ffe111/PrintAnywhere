@@ -2,7 +2,7 @@ import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
 import type { Order, OrderEvent, OrderStatus, Receive } from '../../../shared/order.ts'
-import { isLate, mostLate, nextToDo, ordersIn, stageOf, waitedMinutes } from './queue.ts'
+import { formatWait, isLate, mostLate, nextToDo, ordersIn, stageOf, waitedMinutes } from './queue.ts'
 
 const NOW = Date.parse('2026-12-25T03:00:00+07:00')
 
@@ -31,6 +31,10 @@ describe('admin queue', () => {
     assert.equal(stageOf(order('a', 'slip_rejected', [])), 'customer')
     assert.equal(stageOf(order('b', 'ready', [], null)), 'customer')
     assert.equal(stageOf(order('c', 'ready', [])), 'handover')
+  })
+
+  it('shows long waits in hours and days', () => {
+    assert.deepEqual([9, 60, 152, 3000].map(formatWait), ['9 นาที', '1 ชม.', '2 ชม. 32 นาที', '2 วัน'])
   })
 
   it('counts waiting time from when the order entered its stage', () => {

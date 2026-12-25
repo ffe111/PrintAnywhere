@@ -1,41 +1,20 @@
 import type { Handle } from 'remix/component'
 
-import { routes } from '../../../routes.ts'
 import { RECEIVE_LABELS, type Order, type OrderEvent } from '../../../shared/order.ts'
 
-/** ประวัติออเดอร์แบบแชท ฝั่งซ้ายคือลูกค้า ฝั่งขวาคือร้าน */
+/** ล่าสุดอยู่บนสุด */
 export function OrderHistory(handle: Handle<{ order: Order }>) {
-  return () => (
-    <ol class="messages">
-      {handle.props.order.events.map((event, index) => (
-        <Message key={index} order={handle.props.order} event={event} />
-      ))}
-    </ol>
-  )
-}
-
-function Message(handle: Handle<{ order: Order; event: OrderEvent }>) {
   return () => {
-    let { order, event } = handle.props
-    let fromCustomer = ['ordered', 'slip_uploaded', 'receive_chosen'].includes(event.type)
+    let { order } = handle.props
     return (
-      <li class={fromCustomer ? 'message customer' : 'message shop'}>
-        <div class="bubble">
-          <p>{describeEvent(order, event)}</p>
-          {event.type === 'ordered' &&
-            order.files.map((file) => (
-              <a
-                key={file.id}
-                href={routes.adminApi.file.href({ orderId: order.id, fileId: file.id })}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {file.name} ({file.pages} หน้า)
-              </a>
-            ))}
-        </div>
-        <time dateTime={event.at}>{formatTime(event.at)}</time>
-      </li>
+      <ol class="timeline">
+        {order.events.toReversed().map((event, index) => (
+          <li key={order.events.length - index}>
+            <time dateTime={event.at}>{formatTime(event.at)}</time>
+            <span>{describeEvent(order, event)}</span>
+          </li>
+        ))}
+      </ol>
     )
   }
 }
