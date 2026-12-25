@@ -82,6 +82,8 @@ export interface Quote {
   lines: QuoteLine[]
   /** ส่วนที่เพิ่มให้ถึงขั้นต่ำช่วงกลางคืน */
   minimumTopUp: number
+  /** ส่วนที่ร้านลดให้ หักออกจาก total แล้ว */
+  discount?: number
   total: number
 }
 

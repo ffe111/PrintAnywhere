@@ -21,6 +21,7 @@ const SAMPLE_ORDER: Order = {
   status: 'slip_review',
   customer: { name: 'ทดสอบ', phone: '080-000-0001' },
   receive: null,
+  discount: null,
   files: [
     {
       id: 'f1',
@@ -118,6 +119,7 @@ describe('backend client contract', () => {
       phone: '080-000-0001',
       files: [new File(['%PDF-1.4'], 'doc.pdf', { type: 'application/pdf' })],
       settings,
+      askDiscount: false,
     })
 
     assert.deepEqual(calls, ['/order.create'])

@@ -50,6 +50,10 @@ const (
 	StatusReady           = "ready"
 	StatusDelivering      = "delivering"
 	StatusDone            = "done"
+
+	DiscountRequested = "requested"
+	DiscountAgreed    = "agreed"
+	DiscountDeclined  = "declined"
 )
 
 var (
@@ -108,6 +112,7 @@ type Order struct {
 	Receive   *Receive      `json:"receive"`
 	Files     []PrintFile   `json:"files"`
 	Quote     pricing.Quote `json:"quote"`
+	Discount  *string       `json:"discount"`
 	Events    []OrderEvent  `json:"events"`
 	Printed   []string      `json:"printed"`
 }
@@ -126,6 +131,7 @@ func (s *Service) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var name, phoneRaw, settingsRaw string
+	var askDiscount bool
 	type stagedFile struct {
 		name     string
 		mimeType string
@@ -181,6 +187,15 @@ func (s *Service) Create(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			phoneRaw = string(b)
+		case "askDiscount":
+			b, err := io.ReadAll(io.LimitReader(part, 16))
+			_ = part.Close()
+			if err != nil {
+				cleanupStaged()
+				s.WriteError(w, r, codes.ErrInvalid)
+				return
+			}
+			askDiscount = string(b) == "true"
 		case "settings":
 			b, err := io.ReadAll(io.LimitReader(part, 8*MB+1))
 			_ = part.Close()
@@ -306,10 +321,11 @@ func (s *Service) Create(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if err := pgctx.QueryRow(txctx, `
-			insert into orders (token, created_at, status, customer_name, customer_phone, quote)
-			values ($1, $2, $3, $4, $5, $6)
+			insert into orders (token, created_at, status, customer_name, customer_phone, quote, discount)
+			values ($1, $2, $3, $4, $5, $6, $7)
 			returning id`,
 			token, createdAt, StatusAwaitingPayment, name, phone, quoteJSON,
+			sql.NullString{String: DiscountRequested, Valid: askDiscount},
 		).Scan(&orderID); err != nil {
 			return err
 		}
@@ -333,7 +349,10 @@ func (s *Service) Create(w http.ResponseWriter, r *http.Request) {
 			values ($1, $2, 'ordered')`,
 			orderID, createdAt,
 		)
-		return err
+		if err != nil || !askDiscount {
+			return err
+		}
+		return addEvent(txctx, orderID, createdAt, "discount_requested", "")
 	})
 	if err != nil {
 		cleanupStaged()
@@ -385,7 +404,7 @@ func (s *Service) SubmitSlip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var token, slipKey, slipMIME string
+	var token, slipKey, slipMIME, seenTotalRaw string
 	cleanup := func() {
 		if slipKey != "" {
 			_ = s.Files.Delete(slipKey)
@@ -417,6 +436,15 @@ func (s *Service) SubmitSlip(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			token = strings.TrimSpace(string(b))
+		case "total":
+			b, err := io.ReadAll(io.LimitReader(part, 64))
+			_ = part.Close()
+			if err != nil {
+				cleanup()
+				s.WriteError(w, r, codes.ErrInvalid)
+				return
+			}
+			seenTotalRaw = strings.TrimSpace(string(b))
 		case "slip":
 			if slipKey != "" {
 				_ = part.Close()
@@ -463,6 +491,8 @@ func (s *Service) SubmitSlip(w http.ResponseWriter, r *http.Request) {
 	v := validator.New()
 	v.Must(token != "", "token is required")
 	v.Must(slipKey != "", "สลิปต้องเป็นรูป JPG หรือ PNG")
+	seenTotal, totalErr := strconv.ParseFloat(seenTotalRaw, 64)
+	v.Must(seenTotalRaw == "" || totalErr == nil, "total is invalid")
 	if err := v.Error(); err != nil {
 		cleanup()
 		s.WriteError(w, r, err)
@@ -472,14 +502,16 @@ func (s *Service) SubmitSlip(w http.ResponseWriter, r *http.Request) {
 	var orderID string
 	now := time.Now().UTC()
 	err = pgctx.RunInTx(ctx, func(txctx context.Context) error {
+		var quoteRaw []byte
 		err := pgctx.QueryRow(txctx, `
 			update orders
 			set status = $1,
-			    slip_submitted_at = coalesce(slip_submitted_at, $2)
+			    slip_submitted_at = coalesce(slip_submitted_at, $2),
+			    discount = nullif(discount, $6)
 			where token = $3 and status in ($4, $5)
-			returning id`,
-			StatusSlipReview, now, token, StatusAwaitingPayment, StatusSlipRejected,
-		).Scan(&orderID)
+			returning id, quote`,
+			StatusSlipReview, now, token, StatusAwaitingPayment, StatusSlipRejected, DiscountRequested,
+		).Scan(&orderID, &quoteRaw)
 		if errors.Is(err, sql.ErrNoRows) {
 			var exists bool
 			if checkErr := pgctx.QueryRow(txctx, `select exists(select 1 from orders where token = $1)`, token).Scan(&exists); checkErr != nil {
@@ -492,6 +524,13 @@ func (s *Service) SubmitSlip(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			return err
+		}
+		var quote pricing.Quote
+		if err := json.Unmarshal(quoteRaw, &quote); err != nil {
+			return err
+		}
+		if seenTotalRaw != "" && seenTotal != quote.Total {
+			return codes.New("CONFLICT", "ร้านปรับราคาให้แล้ว ตรวจยอดใหม่ก่อนส่งสลิป")
 		}
 		if _, err := pgctx.Exec(txctx, `
 			insert into order_slips (order_id, storage_key, mime_type, uploaded_at)
@@ -715,7 +754,12 @@ func List(ctx context.Context, p *ListParams) (*ListResult, error) {
 		b.Columns("id")
 		b.From("orders")
 		b.Where(func(c pgstmt.Cond) {
-			c.Ne("status", StatusAwaitingPayment)
+			// Answered requests that never get paid drop off after two days.
+			c.Raw(`(
+				status <> 'awaiting_payment'
+				or discount = 'requested'
+				or (discount is not null and created_at > now() - interval '2 days')
+			)`)
 			if len(p.Statuses) > 0 {
 				vals := make([]any, len(p.Statuses))
 				for i, s := range p.Statuses {
@@ -1006,8 +1050,8 @@ func Undo(ctx context.Context, p *UndoParams) (*Order, error) {
 	eventAt, _ := time.Parse(time.RFC3339Nano, p.EventAt)
 	tooLate := codes.New("CONFLICT", "ย้อนไม่ได้แล้ว ออเดอร์นี้มีความเคลื่อนไหวใหม่")
 	err := pgctx.RunInTx(ctx, func(txctx context.Context) error {
-		var receiveRaw []byte
-		err := pgctx.QueryRow(txctx, `select receive from orders where id = $1 for update`, id).Scan(&receiveRaw)
+		var receiveRaw, quoteRaw []byte
+		err := pgctx.QueryRow(txctx, `select receive, quote from orders where id = $1 for update`, id).Scan(&receiveRaw, &quoteRaw)
 		if errors.Is(err, sql.ErrNoRows) {
 			return codes.ErrNotFound
 		}
@@ -1033,6 +1077,11 @@ func Undo(ctx context.Context, p *UndoParams) (*Order, error) {
 
 		var previous string
 		switch eventType {
+		case "discount_agreed", "discount_declined":
+			previous = StatusAwaitingPayment
+			if err := saveDiscount(txctx, id, quoteRaw, DiscountRequested, 0); err != nil {
+				return err
+			}
 		case "slip_approved", "slip_rejected":
 			previous = StatusSlipReview
 		case "printed":
@@ -1248,7 +1297,7 @@ func loadOrdersByIDs(ctx context.Context, ids []string) ([]Order, error) {
 
 	byID := make(map[string]*Order, len(ids))
 	rows, err := pgctx.Query(ctx, `
-		select id, token, created_at, status, customer_name, customer_phone, receive, quote, printed
+		select id, token, created_at, status, customer_name, customer_phone, receive, quote, printed, discount
 		from orders
 		where id = any($1)`,
 		pq.Array(ids),
@@ -1264,7 +1313,7 @@ func loadOrdersByIDs(ctx context.Context, ids []string) ([]Order, error) {
 		var receiveRaw, quoteRaw []byte
 		if err := rows.Scan(
 			&o.ID, &o.Token, &createdAt, &o.Status,
-			&o.Customer.Name, &o.Customer.Phone, &receiveRaw, &quoteRaw, pq.Array(&o.Printed),
+			&o.Customer.Name, &o.Customer.Phone, &receiveRaw, &quoteRaw, pq.Array(&o.Printed), &o.Discount,
 		); err != nil {
 			return nil, err
 		}

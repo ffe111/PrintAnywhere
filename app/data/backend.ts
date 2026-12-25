@@ -226,12 +226,14 @@ export const backend = {
     phone: string
     files: File[]
     settings: PageSettings[][]
+    askDiscount: boolean
     signal?: AbortSignal
   }) {
     let form = new FormData()
     form.set('name', input.name)
     form.set('phone', input.phone)
     form.set('settings', JSON.stringify(input.settings))
+    if (input.askDiscount) form.set('askDiscount', 'true')
     for (let file of input.files) form.append('files', file, file.name)
     return callGo<{ token: string }>('/order.create', { body: form, signal: input.signal })
   },
@@ -246,9 +248,15 @@ export const backend = {
     }
   },
 
-  submitSlip(token: string, slip: File, signal?: AbortSignal) {
+  requestDiscount(token: string, requested: boolean, signal?: AbortSignal) {
+    return postJson<Order>('/order.requestDiscount', { token, requested }, { signal })
+  },
+
+  /** seenTotal คือยอดที่ลูกค้าเห็นตอนจ่าย ถ้าร้านเพิ่งปรับราคา Go จะไม่รับสลิป */
+  submitSlip(token: string, slip: File, seenTotal: string | null, signal?: AbortSignal) {
     let form = new FormData()
     form.set('token', token)
+    if (seenTotal) form.set('total', seenTotal)
     form.set('slip', slip, slip.name)
     return callGo<Order>('/order.submitSlip', { body: form, signal })
   },
@@ -274,6 +282,11 @@ export const backend = {
       }
       if (!res.next || res.items.length === 0) return all
     }
+  },
+
+  /** total เป็น null เมื่อร้านไม่ลด */
+  setDiscount(id: string, total: number | null, signal?: AbortSignal) {
+    return postJson<Order>('/order.setDiscount', { id, total }, { auth: true, signal })
   },
 
   reviewSlip(

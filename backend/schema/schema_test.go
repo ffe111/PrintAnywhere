@@ -25,7 +25,7 @@ func TestMigrateFreshAndIdempotent(t *testing.T) {
 
 	var count int
 	require.NoError(t, db.QueryRowContext(ctx, "select count(*) from schema_migrations").Scan(&count))
-	assert.Equal(t, 2, count)
+	assert.Equal(t, 3, count)
 
 	var nightMin float64
 	require.NoError(t, db.QueryRowContext(ctx, "select (data->>'nightMinimum')::float8 from prices where id = 1").Scan(&nightMin))

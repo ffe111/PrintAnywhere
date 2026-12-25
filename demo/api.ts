@@ -1,6 +1,6 @@
 // แทน app/actions/public/api.ts: เก็บออเดอร์เดียวไว้ในเบราว์เซอร์ และให้สถานะเดินเองเหมือนมีร้านทำงานอยู่
 
-import { describeReceive, nextStatus, type Order, type OrderEvent, type Receive } from '../app/shared/order.ts'
+import { describeReceive, isPricePending, nextStatus, type Order, type OrderEvent, type Receive } from '../app/shared/order.ts'
 import { DEFAULT_PRICES, quote } from '../app/shared/pricing.ts'
 import { toJobs, type PageSettings } from '../app/shared/sheets.ts'
 
@@ -23,11 +23,17 @@ function log(order: Order, type: OrderEvent['type'], note?: string) {
 
 /** หน้าออเดอร์เรียกเป็นระยะเพื่อดูสถานะ และเรียกเมื่อเลือกวิธีรับ */
 export async function callApi<T>(
-  _href: string,
+  href: string,
   init: { method?: string; body?: unknown } = {},
 ): Promise<T> {
   let order = loadOrder()
   if (!order) throw new Error('ไม่พบออเดอร์นี้')
+
+  if (init.method === 'PUT' && href.endsWith('/discount')) {
+    order.discount = (init.body as { requested: boolean }).requested ? 'requested' : null
+    log(order, order.discount ? 'discount_requested' : 'discount_cancelled')
+    return saveOrder(order) as T
+  }
 
   if (init.method === 'PUT') {
     let form = init.body as Record<string, string>
@@ -45,7 +51,14 @@ export async function callApi<T>(
   let waited = Date.now() - Date.parse(order.events.at(-1)!.at)
   if (waited < STEP_MS) return order as T
   let next = nextStatus(order)
-  if (order.status === 'slip_review') {
+  if (isPricePending(order)) {
+    // ร้านสมมติลดให้ 10%
+    let total = Math.floor(order.quote.total * 0.9)
+    order.quote.discount = order.quote.total - total
+    order.quote.total = total
+    order.discount = 'agreed'
+    log(order, 'discount_agreed', String(total))
+  } else if (order.status === 'slip_review') {
     order.status = 'printing'
     log(order, 'slip_approved')
   } else if (next) {
@@ -87,10 +100,16 @@ export async function uploadForm<T>(
     status: 'awaiting_payment',
     customer: { name: String(form.get('name')), phone: String(form.get('phone')) },
     receive: null,
+    discount: form.get('askDiscount') === 'true' ? 'requested' : null,
     printed: [],
     files,
     quote: quote(files.flatMap((file) => file.jobs), DEFAULT_PRICES, createdAt),
-    events: [{ at: createdAt.toISOString(), type: 'ordered' }],
+    events: [
+      { at: createdAt.toISOString(), type: 'ordered' },
+      ...(form.get('askDiscount') === 'true'
+        ? [{ at: createdAt.toISOString(), type: 'discount_requested' as const }]
+        : []),
+    ],
   })
   return { token: 'demo' } as T
 }

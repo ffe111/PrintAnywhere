@@ -19,6 +19,7 @@ function order(
     status,
     customer: { name: id, phone: '' },
     receive,
+    discount: null,
     files: [],
     quote: { lines: [], minimumTopUp: 0, total: 0 },
     printed: [],
@@ -31,6 +32,19 @@ describe('admin queue', () => {
     assert.equal(stageOf(order('a', 'slip_rejected', [])), 'customer')
     assert.equal(stageOf(order('b', 'ready', [], null)), 'customer')
     assert.equal(stageOf(order('c', 'ready', [])), 'handover')
+  })
+
+  it('answers discount requests after paid work', () => {
+    let asking: Order = {
+      ...order('ask', 'awaiting_payment', [['ordered', 30], ['discount_requested', 5]], null),
+      discount: 'requested',
+    }
+    assert.equal(stageOf(asking), 'discount')
+    assert.equal(waitedMinutes(asking, NOW), 5)
+    assert.equal(stageOf({ ...asking, discount: 'agreed' }), 'customer')
+    let paid = order('paid', 'printing', [['slip_approved', 1]])
+    assert.equal(nextToDo([asking, paid], NOW)?.id, 'paid')
+    assert.equal(nextToDo([asking], NOW)?.id, 'ask')
   })
 
   it('counts waiting time from when the order entered its stage', () => {

@@ -16,14 +16,16 @@
 
 | Method | Path | Body | ผลลัพธ์ |
 |---|---|---|---|
-| POST | `/api/orders` | multipart: `name`, `phone`, `files` (หลายไฟล์), `settings` (JSON `PageSettings[][]` ตามลำดับไฟล์) | `{ token }` |
+| POST | `/api/orders` | multipart: `name`, `phone`, `files` (หลายไฟล์), `settings` (JSON `PageSettings[][]` ตามลำดับไฟล์), `askDiscount` (`true` ถ้าขอส่วนลด) | `{ token }` |
 | GET | `/api/orders/:token` | | `Order` |
-| POST | `/api/orders/:token/slip` | multipart: `slip` | `Order` |
+| PUT | `/api/orders/:token/discount` | `{ requested }` ขอส่วนลด หรือเลิกรอ | `Order` |
+| POST | `/api/orders/:token/slip` | multipart: `slip`, `total` (ยอดที่ลูกค้าเห็น ไม่บังคับ) | `Order` |
 | PUT | `/api/orders/:token/receive` | `Receive` | `Order` |
 
 - `/orders/:token` คือหน้าจ่ายเงินและติดตามออเดอร์ ใครมีลิงก์ก็เปิดได้ รหัสจึงต้องสุ่มและเดาไม่ได้
 - Remix ตรวจข้อมูลและนับหน้า PDF จากไฟล์จริง ส่วน Go คิดราคา จึง**ห้ามเปิดพอร์ตของ Go ออกข้างนอก**
-- ออเดอร์ `awaiting_payment` ต้องไม่อยู่ในรายการของแอดมินจนกว่าจะแนบสลิป
+- ออเดอร์ `awaiting_payment` ต้องไม่อยู่ในรายการของแอดมินจนกว่าจะแนบสลิปหรือขอส่วนลด ถ้าร้านตอบราคาแล้วแต่ไม่จ่ายภายใน 2 วัน จะหายจากรายการ
+- `Order.discount` เป็น `null`, `requested`, `agreed` หรือ `declined` ส่วน `quote.discount` คือจำนวนที่ลด โดย `quote.total` หักแล้ว
 
 ### ต้องทำเพิ่มก่อนใช้งานจริง
 
@@ -37,6 +39,7 @@
 | Method | Path | Body | ผลลัพธ์ |
 |---|---|---|---|
 | GET | `/api/admin/orders` | | `Order[]` ใหม่สุดก่อน |
+| POST | `/api/admin/orders/:orderId/discount` | `{ total }` ยอดที่ตกลงกัน หรือ `null` เมื่อไม่ลด | `Order` |
 | POST | `/api/admin/orders/:orderId/slip-review` | `{ approved: true }` หรือ `{ approved: false, reason }` | `Order` |
 | POST | `/api/admin/orders/:orderId/advance` | `{ from }` สถานะที่แอดมินเห็นอยู่ | `Order` |
 | POST | `/api/admin/orders/:orderId/undo` | `{ eventAt }` เวลาของเหตุการณ์ที่จะย้อน | `Order` |
@@ -50,7 +53,7 @@
 - `undo` ย้อนได้เฉพาะเมื่อเหตุการณ์ล่าสุดยังเป็นของร้านและตรงกับ `eventAt` ไม่ลบประวัติเดิม แต่เพิ่มเหตุการณ์ `undone`
 - `Order.printed` จำว่ารายการพิมพ์ไหนปริ้นแล้ว หน้าจอกันไม่ให้กดปริ้นครบถ้ายังติ๊กไม่หมด
 - เวลารอในคิวคำนวณจาก `Order.events` เกณฑ์สีแดงอยู่ใน [`queue.ts`](../app/actions/admin/public/queue.ts)
-- หน้าจอดึงรายการใหม่ทุก 3 วินาที ออเดอร์ที่เพิ่งเข้าสถานะ `slip_review` จะเด้งแจ้งเตือนและมีเสียง
+- หน้าจอดึงรายการใหม่ทุก 3 วินาที ออเดอร์ที่เพิ่งเข้าสถานะ `slip_review` หรือเพิ่งขอส่วนลดจะเด้งแจ้งเตือนและมีเสียง
 
 ## ลำดับสถานะ
 

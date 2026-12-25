@@ -9,3 +9,8 @@ export const SHOP = {
   lineId: '@338yxriv',
   lineUrl: 'https://line.me/R/ti/p/%40338yxriv',
 }
+
+/** ลิงก์เปิดแชทร้านพร้อมข้อความในช่องพิมพ์ ใช้ได้เฉพาะ LINE บนมือถือ */
+export function lineMessageUrl(message: string): string {
+  return `https://line.me/R/oaMessage/${encodeURIComponent(SHOP.lineId)}/?${encodeURIComponent(message)}`
+}

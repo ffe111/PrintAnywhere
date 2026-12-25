@@ -16,6 +16,7 @@ const SAMPLE_ORDER: Order = {
   status: 'slip_review',
   customer: { name: 'ทดสอบ', phone: '080-000-0001' },
   receive: null,
+  discount: null,
   files: [
     {
       id: 'f1',

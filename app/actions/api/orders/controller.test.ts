@@ -89,6 +89,7 @@ function createFakeGoBackend() {
           status: 'awaiting_payment',
           customer: { name, phone },
           receive: null,
+          discount: form.get('askDiscount') === 'true' ? 'requested' : null,
           files: mapped,
           quote: quote(mapped.flatMap((f) => f.jobs), DEFAULT_PRICES, now),
           events: [{ at: now.toISOString(), type: 'ordered' }],
@@ -108,12 +109,21 @@ function createFakeGoBackend() {
         let token = String(form.get('token') ?? '')
         let order = orders.find((o) => o.token === token)
         if (!order) return fail('NOT_FOUND', 'ไม่พบออเดอร์นี้')
+        let seenTotal = form.get('total')
+        if (seenTotal && Number(seenTotal) !== order.quote.total) return fail('CONFLICT', 'ร้านปรับราคาให้แล้ว')
         if (!canSubmitSlip(order.status)) return fail('CONFLICT', 'ออเดอร์นี้ส่งสลิปไปแล้ว')
         if (order.status === 'awaiting_payment') {
           orders = [order, ...orders.filter((other) => other !== order)]
         }
         order.status = 'slip_review'
         order.events.push({ at: new Date().toISOString(), type: 'slip_uploaded' })
+        return json(order)
+      }
+      if (path === '/order.requestDiscount') {
+        let { token, requested } = JSON.parse(String(init?.body)) as { token: string; requested: boolean }
+        let order = orders.find((o) => o.token === token)
+        if (!order) return fail('NOT_FOUND', 'ไม่พบออเดอร์นี้')
+        order.discount = requested ? 'requested' : null
         return json(order)
       }
       if (path === '/order.chooseReceive') {
@@ -256,6 +266,26 @@ describe('customer order API', () => {
     assert.equal((await submitSlip(token)).status, 200)
     assert.equal(backend.listPaid()[0].id, order.id)
     assert.equal((await submitSlip(token)).status, 409)
+  })
+
+  it('asks for a discount while ordering, or later, and can stop waiting', async () => {
+    let form = orderForm([photo()], [[PAGE]])
+    form.set('askDiscount', 'true')
+    let { token } = (await (await send(routes.orderApi.create.href(), 'POST', form)).json()) as { token: string }
+    assert.equal(backend.getByToken(token)!.discount, 'requested')
+
+    let href = routes.orderApi.discount.href({ token })
+    assert.equal((await send(href, 'PUT', JSON.stringify({ requested: false }))).status, 200)
+    assert.equal(backend.getByToken(token)!.discount, null)
+    assert.equal((await send(href, 'PUT', JSON.stringify({}))).status, 400)
+  })
+
+  it('refuses a slip when the customer has not seen the current total', async () => {
+    let { token } = await placeOrder()
+    let form = new FormData()
+    form.set('slip', photo('slip.jpg'))
+    form.set('total', '1')
+    assert.equal((await send(routes.orderApi.slip.href({ token }), 'POST', form)).status, 409)
   })
 
   it('counts PDF pages itself instead of trusting the browser', async () => {

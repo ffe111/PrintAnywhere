@@ -2,6 +2,7 @@ import type { Handle } from 'remix/component'
 
 import { routes } from '../../../routes.ts'
 import { RECEIVE_LABELS, type Order, type OrderEvent } from '../../../shared/order.ts'
+import { formatBaht } from '../../../shared/pricing.ts'
 
 /** ประวัติออเดอร์แบบแชท ฝั่งซ้ายคือลูกค้า ฝั่งขวาคือร้าน */
 export function OrderHistory(handle: Handle<{ order: Order }>) {
@@ -17,7 +18,13 @@ export function OrderHistory(handle: Handle<{ order: Order }>) {
 function Message(handle: Handle<{ order: Order; event: OrderEvent }>) {
   return () => {
     let { order, event } = handle.props
-    let fromCustomer = ['ordered', 'slip_uploaded', 'receive_chosen'].includes(event.type)
+    let fromCustomer = [
+      'ordered',
+      'discount_requested',
+      'discount_cancelled',
+      'slip_uploaded',
+      'receive_chosen',
+    ].includes(event.type)
     return (
       <li class={fromCustomer ? 'message customer' : 'message shop'}>
         <div class="bubble">
@@ -46,6 +53,14 @@ function describeEvent(order: Order, event: OrderEvent): string {
   switch (event.type) {
     case 'ordered':
       return `สั่งพิมพ์ ${order.files.length} ไฟล์`
+    case 'discount_requested':
+      return 'ขอส่วนลด'
+    case 'discount_agreed':
+      return `ตกลงราคา ${formatBaht(Number(event.note))} บาท`
+    case 'discount_declined':
+      return 'ไม่ลดราคา'
+    case 'discount_cancelled':
+      return 'ไม่รอส่วนลด จ่ายราคาปกติ'
     case 'slip_uploaded':
       return 'แนบสลิปโอนเงิน'
     case 'slip_approved':

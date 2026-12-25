@@ -175,6 +175,95 @@
   width: 100%;
 }
 
+/* คุยราคา */
+.discount {
+  box-shadow: 7px 7px 0 var(--yellow);
+}
+
+.line-chat {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  align-items: center;
+  gap: 28px;
+  width: 100%;
+}
+
+.line-chat figure {
+  display: grid;
+  justify-items: center;
+  margin: 0;
+  font-size: 14px;
+}
+
+.line-chat svg {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  border: var(--edge);
+  border-radius: 12px;
+}
+
+.line-chat > div {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+/* ข้อความในแชท หางอยู่ฝั่งขวาเหมือนข้อความที่เราส่ง */
+.line-chat blockquote {
+  position: relative;
+  margin: 0 14px 0 0;
+  padding: 12px 16px;
+  border: var(--edge);
+  border-radius: 16px;
+  background: #c5f2d3;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.line-chat blockquote span {
+  white-space: nowrap;
+}
+
+.line-chat blockquote::after {
+  position: absolute;
+  top: 14px;
+  right: -10px;
+  width: 14px;
+  height: 14px;
+  border: solid var(--ink);
+  border-width: 3px 3px 0 0;
+  background: #c5f2d3;
+  content: '';
+  transform: rotate(45deg);
+}
+
+.button.line {
+  display: none;
+  width: 100%;
+  background: #06c755;
+}
+
+.button.line:hover {
+  background: #05b34c;
+}
+
+/* จอสัมผัสมีแอป LINE ในเครื่อง ไม่ต้องสแกน */
+@media (hover: none) {
+  .line-chat {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .line-chat figure {
+    display: none;
+  }
+
+  .button.line {
+    display: grid;
+    place-items: center;
+  }
+}
+
 .address {
   white-space: pre-line;
   overflow-wrap: anywhere;
