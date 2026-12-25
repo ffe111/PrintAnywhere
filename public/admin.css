@@ -423,10 +423,199 @@ button.mate:hover {
 
 /* งานตรงหน้า */
 .desk {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 356px;
   min-width: 0;
   min-height: 0;
+}
+
+.desk > :not(aside) {
+  grid-column: 1;
+}
+
+/* ลูกค้า วิธีรับ และยอด อยู่ที่เดิมทุกขั้นของงาน */
+.order-aside {
+  display: grid;
+  grid-area: 1 / 2 / -1 / 3;
+  align-content: start;
+  gap: 18px;
+  padding: 18px 20px 24px;
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+}
+
+.who {
+  padding: 14px 18px 12px;
+  border: 3px solid var(--edge);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.who h2 {
+  margin-bottom: 4px;
+  font-size: 29px;
+  overflow-wrap: anywhere;
+}
+
+.who p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.who p a {
+  color: inherit;
+  font: 600 22px Kanit, sans-serif;
+}
+
+.who summary {
+  margin-top: 6px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.who li .link {
+  min-height: 36px;
+}
+
+.receive-card {
+  border: 3px solid var(--edge);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.receive-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 62px;
+  padding: 8px 18px;
+  border-bottom: 3px solid var(--edge);
+  background: var(--yellow);
+  color: var(--ink);
+  font-size: 24px;
+}
+
+.receive-card .rider-logo {
+  color: #fff;
+}
+
+.receive-card .rider-logo[data-app='lineman'] {
+  font-size: 25px;
+}
+
+.receive-card .rider-logo[data-app='grab'] {
+  font-size: 36px;
+}
+
+[data-method='lineman'] > h2,
+.receive-mark[data-method='lineman'] {
+  background: #0ec963;
+}
+
+[data-method='grab'] > h2,
+.receive-mark[data-method='grab'] {
+  background: #00b14f;
+}
+
+.receive-card[data-method='none'] {
+  border-style: dashed;
+}
+
+.receive-card[data-method='none'] h2 {
+  border-bottom-style: dashed;
+  background: none;
+  color: var(--text);
+  font-size: 21px;
+}
+
+.receive-card > div {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 13px 18px 16px;
+}
+
+.receive-card p b {
+  display: block;
+  font-size: 18px;
+}
+
+.receive-card address {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-style: normal;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.receive-card .copy,
+.who .copy {
+  min-height: 38px;
+  padding: 2px 14px;
+}
+
+.order-facts dl div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.order-facts dt {
+  color: var(--muted);
+}
+
+.order-facts dd {
+  font-weight: 600;
+}
+
+.order-facts strong {
+  font: 700 30px/1.2 Kanit, sans-serif;
+}
+
+.order-facts .link {
+  margin-top: 10px;
+}
+
+/* ป้ายวิธีรับในคิว */
+.receive-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.receive-mark .rider-logo {
+  color: #fff;
+}
+
+.receive-mark .rider-logo[data-app='lineman'] {
+  font-size: 11px;
+}
+
+.receive-mark .rider-logo[data-app='grab'] {
+  font-size: 16px;
+}
+
+.receive-mark[data-method='none'] {
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 400;
 }
 
 .desk > header {
@@ -434,7 +623,7 @@ button.mate:hover {
   flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 18px;
+  gap: 6px 28px;
   padding: 14px 28px 0;
 }
 
@@ -442,18 +631,6 @@ button.mate:hover {
   font-size: 31px;
 }
 
-.desk h1 small {
-  margin-left: 8px;
-  font: 500 19px Prompt, sans-serif;
-}
-
-.desk > header > span {
-  color: var(--muted);
-}
-
-.desk > header .link:last-of-type {
-  margin-left: auto;
-}
 
 .back {
   display: none;
@@ -462,8 +639,9 @@ button.mate:hover {
 .path {
   display: flex;
   width: 100%;
-  max-width: 520px;
-  margin-top: 8px;
+  flex: 1;
+  max-width: 560px;
+  margin-left: auto;
 }
 
 .path li {
@@ -633,7 +811,8 @@ button.mate:hover {
 /* ตรวจสลิป */
 .slip-check {
   display: grid;
-  grid-template-columns: minmax(240px, 380px) minmax(0, 1fr);
+  /* ไม่ยืดตามจอกว้าง หัวข้อกับค่าจะได้อยู่ใกล้กัน */
+  grid-template-columns: minmax(220px, 500px) minmax(0, 444px);
   align-items: start;
   gap: 36px;
 }
@@ -657,7 +836,6 @@ button.mate:hover {
 }
 
 .amount-due strong {
-  display: block;
   font: 700 78px/1.05 Kanit, sans-serif;
 }
 
@@ -897,6 +1075,50 @@ button.mate:hover {
 }
 
 /* ส่งมอบ */
+.print-progress,
+.print-jobs,
+.last-action {
+  max-width: 980px;
+}
+
+/* เลขที่ต้องฟังให้ตรง อ่านได้จากระยะไกล */
+.ask-number {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px 40px;
+  max-width: 980px;
+  padding: 34px 48px;
+  border: 3px solid var(--edge);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 7px 7px 0 var(--yellow);
+}
+
+.ask-number p {
+  font-size: 21px;
+}
+
+.ask-number strong {
+  display: block;
+  font: 700 92px/1.15 Kanit, sans-serif;
+}
+
+.ask-number .rider {
+  --u: 1.05px;
+  position: relative;
+}
+
+.ask-number .wind,
+.ask-number .beam {
+  display: none;
+}
+
+.ask-number .mate-face {
+  width: 150px;
+}
+
 .big-note {
   margin-bottom: 18px;
   font-size: 20px;
@@ -908,7 +1130,7 @@ button.mate:hover {
 }
 
 .copy-list {
-  max-width: 660px;
+  max-width: 980px;
   margin-bottom: 14px;
   border-top: 1px solid var(--line);
 }
@@ -946,7 +1168,7 @@ button.mate:hover {
   flex-wrap: wrap;
   align-items: end;
   gap: 14px 32px;
-  max-width: 660px;
+  max-width: 980px;
   margin-bottom: 22px;
   padding: 18px 22px;
   border: 3px solid var(--edge);
@@ -1286,6 +1508,58 @@ button.mate:hover {
   color: var(--red);
 }
 
+@media (min-width: 1700px) {
+  .desk {
+    grid-template-columns: minmax(0, 1fr) 420px;
+  }
+}
+
+/* จอกลาง: ข้อมูลลูกค้าขึ้นไปเป็นแถวเหนืองาน */
+@media (max-width: 1240px) {
+  .desk {
+    grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+
+  .desk > :not(aside) {
+    grid-column: auto;
+  }
+
+  .order-aside {
+    grid-area: 2 / 1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--line);
+    border-left: 0;
+    overflow: visible;
+  }
+
+  .order-aside address,
+  .order-facts dl {
+    display: none;
+  }
+
+  .who {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .order-facts {
+    grid-column: 1;
+    margin-top: -14px;
+  }
+
+  .order-facts .link {
+    margin: 0;
+  }
+
+  .receive-card {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
+
 @media (max-width: 1180px) {
   .theme-toggle span {
     position: absolute;
@@ -1377,7 +1651,7 @@ button.mate:hover {
   }
 
   .opened .desk {
-    display: flex;
+    display: grid;
     height: 100%;
   }
 
@@ -1393,12 +1667,65 @@ button.mate:hover {
   }
 
   .desk > header h1 {
-    width: 100%;
     font-size: 23px;
   }
 
-  .desk > header .link:last-of-type {
+  .path {
+    min-width: 210px;
+  }
+
+  .order-aside {
+    gap: 4px 12px;
+    padding: 8px 16px 10px;
+  }
+
+  .who h2 {
     margin: 0;
+    font-size: 19px;
+  }
+
+  .who p a {
+    font-size: 18px;
+  }
+
+  .who .copy,
+  .order-facts {
+    display: none;
+  }
+
+  .receive-card h2 {
+    min-height: 40px;
+    padding: 4px 12px;
+    font-size: 17px;
+  }
+
+  .receive-card .rider-logo[data-app='lineman'] {
+    font-size: 17px;
+  }
+
+  .receive-card .rider-logo[data-app='grab'] {
+    font-size: 25px;
+  }
+
+  .receive-card > div {
+    padding: 6px 12px 8px;
+    font-size: 13px;
+  }
+
+  .receive-card p b {
+    font-size: 14px;
+  }
+
+  .ask-number {
+    padding: 18px 20px;
+  }
+
+  .ask-number strong {
+    font-size: 62px;
+  }
+
+  .ask-number .rider {
+    --u: 0.75px;
   }
 
   .desk-body {

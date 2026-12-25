@@ -11,6 +11,8 @@ import {
 import { formatBaht, sheetCount } from '../../../shared/pricing.ts'
 import { CopyButton } from '../../public/copy-button.tsx'
 import { Krud } from '../../public/krud.tsx'
+import { NightMate } from '../../public/night-mate.tsx'
+import { Rider } from '../../public/street-art.tsx'
 
 const REJECT_REASONS = ['ยอดเงินไม่ตรง', 'ภาพสลิปไม่ชัด', 'บัญชีปลายทางไม่ถูกต้อง', 'สลิปซ้ำ']
 
@@ -46,15 +48,6 @@ export function SlipPanel(
             ต้องได้รับ <strong>{formatBaht(order.quote.total)}</strong> บาท
           </p>
           <ul class="slip-hints">
-            {order.quote.discount && (
-              <li>
-                ลดให้แล้ว{' '}
-                <b>
-                  {formatBaht(order.quote.discount)} จาก{' '}
-                  {formatBaht(order.quote.total + order.quote.discount)} บาท
-                </b>
-              </li>
-            )}
             <li>
               ลูกค้าสั่งเมื่อ <b>{formatDateTime(order.createdAt)}</b>
             </li>
@@ -191,11 +184,6 @@ export function DiscountPanel(handle: Handle<{ order: Order; onAgree: (total: nu
               </a>
             </div>
           ))}
-          <div>
-            <dt>เบอร์โทร</dt>
-            <dd>{order.customer.phone}</dd>
-            <CopyButton text={order.customer.phone} label="เบอร์โทร" />
-          </div>
         </dl>
       </>
     )
@@ -280,18 +268,26 @@ export function HandoverPanel(handle: Handle<{ order: Order; receive: Receive }>
     let { order, receive } = handle.props
     if (receive.method === 'pickup') {
       return (
-        <p class="big-note">
-          รอลูกค้ามารับ ถามเลขออเดอร์ <strong>{order.id}</strong>
-        </p>
+        <div class="ask-number">
+          <p>
+            รอลูกค้ามารับ ถามเลขออเดอร์
+            <strong>{order.id}</strong>
+          </p>
+          <NightMate mood="awake" />
+        </div>
       )
     }
 
     let app = RECEIVE_LABELS[receive.method]
     if (receive.booking === 'customer') {
       return (
-        <p class="big-note">
-          ลูกค้าเรียก {app} มารับที่ร้านเอง ไรเดอร์จะแจ้งเลข <strong>{order.id}</strong>
-        </p>
+        <div class="ask-number">
+          <p>
+            ไรเดอร์ {app} จะมาแจ้งเลข
+            <strong>{order.id}</strong>
+          </p>
+          <Rider app={receive.method} />
+        </div>
       )
     }
 
@@ -338,11 +334,6 @@ export function CustomerPanel(handle: Handle<{ order: Order }>) {
             : 'ปริ้นเสร็จแล้ว แต่ลูกค้ายังไม่เลือกวิธีรับ'}
         </p>
         <dl class="copy-list">
-          <div>
-            <dt>โทรถาม</dt>
-            <dd>{order.customer.phone}</dd>
-            <CopyButton text={order.customer.phone} label="เบอร์โทร" />
-          </div>
           <div>
             <dt>ลิงก์ของลูกค้า</dt>
             <dd>{order.status === 'slip_rejected' ? 'แนบสลิปใหม่' : 'เลือกวิธีรับ'}ได้ในลิงก์นี้</dd>
