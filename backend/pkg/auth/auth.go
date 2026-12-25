@@ -15,6 +15,7 @@ import (
 
 type identityKey struct{}
 type tokenHashKey struct{}
+type clientIPKey struct{}
 
 type Identity struct {
 	AdminID  uuid.UUID `json:"adminId"`
@@ -45,6 +46,15 @@ func WithTokenHash(ctx context.Context, hash string) context.Context {
 func TokenHashFromContext(ctx context.Context) (string, bool) {
 	hash, ok := ctx.Value(tokenHashKey{}).(string)
 	return hash, ok && hash != ""
+}
+
+func WithClientIP(ctx context.Context, ip string) context.Context {
+	return context.WithValue(ctx, clientIPKey{}, ip)
+}
+
+func ClientIPFromContext(ctx context.Context) (string, bool) {
+	ip, ok := ctx.Value(clientIPKey{}).(string)
+	return ip, ok && ip != ""
 }
 
 func GenerateToken() (string, error) {

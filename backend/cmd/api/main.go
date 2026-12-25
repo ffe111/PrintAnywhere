@@ -68,6 +68,7 @@ func run() error {
 	api.Mount(mux, am, api.Dependencies{
 		Files:      files,
 		SessionTTL: cfg.SessionTTL,
+		TrustProxy: cfg.TrustProxy,
 	})
 
 	srv := parapet.NewBackend()

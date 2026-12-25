@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math"
 	"mime/multipart"
@@ -58,18 +59,28 @@ type rpcResp struct {
 
 func newTestEnv(t *testing.T) *apiEnv {
 	t.Helper()
+	return newTestEnvWithDeps(t, nil)
+}
+
+func newTestEnvWithDeps(t *testing.T, configure func(*api.Dependencies)) *apiEnv {
+	t.Helper()
 	ctx, db := tu.NewDB(t, schema.Migrate)
 	require.NoError(t, apiauth.EnsureAdmin(ctx, "admin", "secret-pass"))
 
 	files, err := storage.New(t.TempDir())
 	require.NoError(t, err)
 
-	mux := httpmux.New()
-	am := api.NewRPCManager()
-	api.Mount(mux, am, api.Dependencies{
+	deps := api.Dependencies{
 		Files:      files,
 		SessionTTL: time.Hour,
-	})
+	}
+	if configure != nil {
+		configure(&deps)
+	}
+
+	mux := httpmux.New()
+	am := api.NewRPCManager()
+	api.Mount(mux, am, deps)
 	handler := api.CORSMiddleware("http://localhost:3000")(pgctx.Middleware(db)(mux))
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
@@ -93,10 +104,29 @@ func newTestEnv(t *testing.T) *apiEnv {
 
 func (e *apiEnv) postJSON(t *testing.T, path string, body any, token string) (int, rpcResp) {
 	t.Helper()
+	return e.postJSONHeaders(t, path, body, token, nil)
+}
+
+func (e *apiEnv) postJSONHeaders(t *testing.T, path string, body any, token string, headers map[string]string) (int, rpcResp) {
+	t.Helper()
+	h := make(http.Header)
+	for k, v := range headers {
+		h.Set(k, v)
+	}
+	return e.postJSONMultiHeaders(t, path, body, token, h)
+}
+
+func (e *apiEnv) postJSONMultiHeaders(t *testing.T, path string, body any, token string, headers http.Header) (int, rpcResp) {
+	t.Helper()
 	raw, err := json.Marshal(body)
 	require.NoError(t, err)
 	req, err := http.NewRequest(http.MethodPost, e.server.URL+path, bytes.NewReader(raw))
 	require.NoError(t, err)
+	for k, vals := range headers {
+		for _, v := range vals {
+			req.Header.Add(k, v)
+		}
+	}
 	req.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -449,4 +479,197 @@ func TestListPaginationSortAndPriceSnapshot(t *testing.T) {
 	var afterOrder apiorder.Order
 	require.NoError(t, json.Unmarshal(rGet.Result, &afterOrder))
 	assert.Equal(t, beforeTotal, afterOrder.Quote.Total)
+}
+
+func TestLoginRateLimitAndProxyTrust(t *testing.T) {
+	t.Run("limits per username across IPs and unlocks after lockout", func(t *testing.T) {
+		var mu sync.Mutex
+		now := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+		env := newTestEnvWithDeps(t, func(deps *api.Dependencies) {
+			deps.TrustProxy = true
+			deps.Now = func() time.Time {
+				mu.Lock()
+				defer mu.Unlock()
+				return now
+			}
+		})
+
+		for i := 1; i <= 5; i++ {
+			ip := "203.0.113." + string(rune('0'+i))
+			status, res := env.postJSONHeaders(t, "/auth.login", map[string]any{
+				"username": "admin",
+				"password": "wrong",
+			}, "", map[string]string{"X-Forwarded-For": ip})
+			assert.Equal(t, http.StatusOK, status)
+			assert.False(t, res.OK)
+			require.NotNil(t, res.Error)
+			assert.Equal(t, "INVALID_CREDENTIALS", res.Error.Code)
+		}
+
+		status, res := env.postJSONHeaders(t, "/auth.login", map[string]any{
+			"username": "admin",
+			"password": "secret-pass",
+		}, "", map[string]string{"X-Forwarded-For": "203.0.113.6"})
+		assert.Equal(t, http.StatusOK, status)
+		assert.False(t, res.OK)
+		require.NotNil(t, res.Error)
+		assert.Equal(t, "TOO_MANY_REQUESTS", res.Error.Code)
+
+		mu.Lock()
+		now = now.Add(61 * time.Second)
+		mu.Unlock()
+
+		status, res = env.postJSONHeaders(t, "/auth.login", map[string]any{
+			"username": "admin",
+			"password": "secret-pass",
+		}, "", map[string]string{"X-Forwarded-For": "203.0.113.6"})
+		assert.Equal(t, http.StatusOK, status)
+		assert.True(t, res.OK)
+	})
+
+	t.Run("limits per IP across unknown usernames using dummy hash path", func(t *testing.T) {
+		env := newTestEnvWithDeps(t, func(deps *api.Dependencies) {
+			deps.TrustProxy = true
+		})
+
+		for i := 1; i <= 5; i++ {
+			status, res := env.postJSONHeaders(t, "/auth.login", map[string]any{
+				"username": "nope" + string(rune('0'+i)),
+				"password": "wrong",
+			}, "", map[string]string{"X-Forwarded-For": "198.51.100.10"})
+			assert.Equal(t, http.StatusOK, status)
+			assert.False(t, res.OK)
+			require.NotNil(t, res.Error)
+			assert.Equal(t, "INVALID_CREDENTIALS", res.Error.Code)
+		}
+
+		status, res := env.postJSONHeaders(t, "/auth.login", map[string]any{
+			"username": "admin",
+			"password": "secret-pass",
+		}, "", map[string]string{"X-Forwarded-For": "198.51.100.10"})
+		assert.Equal(t, http.StatusOK, status)
+		assert.False(t, res.OK)
+		require.NotNil(t, res.Error)
+		assert.Equal(t, "TOO_MANY_REQUESTS", res.Error.Code)
+
+		status, res = env.postJSONHeaders(t, "/auth.login", map[string]any{
+			"username": "admin",
+			"password": "secret-pass",
+		}, "", map[string]string{"X-Forwarded-For": "198.51.100.11"})
+		assert.Equal(t, http.StatusOK, status)
+		assert.True(t, res.OK)
+	})
+
+	t.Run("ignores spoofed X-Forwarded-For when TrustProxy is false", func(t *testing.T) {
+		env := newTestEnvWithDeps(t, func(deps *api.Dependencies) {
+			deps.TrustProxy = false
+		})
+
+		for i := 1; i <= 5; i++ {
+			ip := "198.51.100." + string(rune('0'+i))
+			status, res := env.postJSONHeaders(t, "/auth.login", map[string]any{
+				"username": "spoof" + string(rune('0'+i)),
+				"password": "wrong",
+			}, "", map[string]string{"X-Forwarded-For": ip})
+			assert.Equal(t, http.StatusOK, status)
+			assert.False(t, res.OK)
+			require.NotNil(t, res.Error)
+			assert.Equal(t, "INVALID_CREDENTIALS", res.Error.Code)
+		}
+
+		status, res := env.postJSONHeaders(t, "/auth.login", map[string]any{
+			"username": "admin",
+			"password": "secret-pass",
+		}, "", map[string]string{"X-Forwarded-For": "198.51.100.99"})
+		assert.Equal(t, http.StatusOK, status)
+		assert.False(t, res.OK)
+		require.NotNil(t, res.Error)
+		assert.Equal(t, "TOO_MANY_REQUESTS", res.Error.Code)
+	})
+
+	t.Run("blocks concurrent burst past 5 attempts without TOCTOU bypass", func(t *testing.T) {
+		env := newTestEnvWithDeps(t, func(deps *api.Dependencies) {
+			deps.TrustProxy = true
+		})
+
+		const total = 12
+		results := make([]string, total)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i := 0; i < total; i++ {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				<-start
+				ip := fmt.Sprintf("203.0.113.%d", idx+1)
+				_, res := env.postJSONHeaders(t, "/auth.login", map[string]any{
+					"username": "admin",
+					"password": "wrong",
+				}, "", map[string]string{"X-Forwarded-For": ip})
+				if res.Error != nil {
+					results[idx] = res.Error.Code
+				}
+			}(i)
+		}
+		close(start)
+		wg.Wait()
+
+		var invalidCount, limitedCount int
+		for _, code := range results {
+			switch code {
+			case "INVALID_CREDENTIALS":
+				invalidCount++
+			case "TOO_MANY_REQUESTS":
+				limitedCount++
+			}
+		}
+		assert.Equal(t, 5, invalidCount)
+		assert.Equal(t, 7, limitedCount)
+	})
+
+	t.Run("uses rightmost valid X-Forwarded-For, X-Real-Ip fallback, and unmaps IPv4-mapped IPv6", func(t *testing.T) {
+		env := newTestEnvWithDeps(t, func(deps *api.Dependencies) {
+			deps.TrustProxy = true
+		})
+
+		h1 := http.Header{"X-Forwarded-For": {"garbage, 203.0.113.20"}}
+		_, r := env.postJSONMultiHeaders(t, "/auth.login", map[string]any{"username": "u1", "password": "x"}, "", h1)
+		assert.Equal(t, "INVALID_CREDENTIALS", r.Error.Code)
+
+		h2 := http.Header{"X-Forwarded-For": {"1.2.3.4, 203.0.113.20"}}
+		_, r = env.postJSONMultiHeaders(t, "/auth.login", map[string]any{"username": "u2", "password": "x"}, "", h2)
+		assert.Equal(t, "INVALID_CREDENTIALS", r.Error.Code)
+
+		h3 := http.Header{"X-Forwarded-For": {"1.2.3.4", "203.0.113.20"}}
+		_, r = env.postJSONMultiHeaders(t, "/auth.login", map[string]any{"username": "u3", "password": "x"}, "", h3)
+		assert.Equal(t, "INVALID_CREDENTIALS", r.Error.Code)
+		_, r = env.postJSONMultiHeaders(t, "/auth.login", map[string]any{"username": "u4", "password": "x"}, "", h3)
+		assert.Equal(t, "INVALID_CREDENTIALS", r.Error.Code)
+		_, r = env.postJSONMultiHeaders(t, "/auth.login", map[string]any{"username": "u5", "password": "x"}, "", h3)
+		assert.Equal(t, "INVALID_CREDENTIALS", r.Error.Code)
+
+		_, r = env.postJSONHeaders(t, "/auth.login", map[string]any{"username": "admin", "password": "secret-pass"}, "", map[string]string{"X-Forwarded-For": "203.0.113.20"})
+		assert.Equal(t, "TOO_MANY_REQUESTS", r.Error.Code)
+
+		_, r = env.postJSONHeaders(t, "/auth.login", map[string]any{"username": "admin", "password": "secret-pass"}, "", map[string]string{"X-Forwarded-For": "203.0.113.99"})
+		assert.True(t, r.OK)
+
+		for i := 1; i <= 3; i++ {
+			_, r = env.postJSONHeaders(t, "/auth.login", map[string]any{"username": "m" + string(rune('0'+i)), "password": "x"}, "", map[string]string{"X-Forwarded-For": "::ffff:203.0.113.22"})
+			assert.Equal(t, "INVALID_CREDENTIALS", r.Error.Code)
+		}
+		for i := 4; i <= 5; i++ {
+			_, r = env.postJSONHeaders(t, "/auth.login", map[string]any{"username": "m" + string(rune('0'+i)), "password": "x"}, "", map[string]string{"X-Forwarded-For": "203.0.113.22"})
+			assert.Equal(t, "INVALID_CREDENTIALS", r.Error.Code)
+		}
+		_, r = env.postJSONHeaders(t, "/auth.login", map[string]any{"username": "admin", "password": "secret-pass"}, "", map[string]string{"X-Forwarded-For": "203.0.113.22"})
+		assert.Equal(t, "TOO_MANY_REQUESTS", r.Error.Code)
+
+		for i := 1; i <= 5; i++ {
+			_, r = env.postJSONHeaders(t, "/auth.login", map[string]any{"username": "x" + string(rune('0'+i)), "password": "x"}, "", map[string]string{"X-Real-Ip": "203.0.113.21"})
+			assert.Equal(t, "INVALID_CREDENTIALS", r.Error.Code)
+		}
+		_, r = env.postJSONHeaders(t, "/auth.login", map[string]any{"username": "admin", "password": "secret-pass"}, "", map[string]string{"X-Real-Ip": "203.0.113.21"})
+		assert.Equal(t, "TOO_MANY_REQUESTS", r.Error.Code)
+	})
 }

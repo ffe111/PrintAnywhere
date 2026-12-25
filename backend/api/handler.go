@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -21,10 +23,13 @@ import (
 type Dependencies struct {
 	Files      *storage.Store
 	SessionTTL time.Duration
+	TrustProxy bool
+	Now        func() time.Time
 }
 
 func Mount(mux *httpmux.Mux, am *arpc.Manager, deps Dependencies) {
-	authSvc := &apiauth.Service{SessionTTL: deps.SessionTTL}
+	authSvc := apiauth.NewService(deps.SessionTTL)
+	authSvc.Now = deps.Now
 	orderSvc := &apiorder.Service{
 		Files:      deps.Files,
 		WriteOK:    writeOK,
@@ -42,7 +47,7 @@ func Mount(mux *httpmux.Mux, am *arpc.Manager, deps Dependencies) {
 		writeOK(w, r, map[string]string{"status": "ok"})
 	})
 
-	mux.Handle("POST /auth.login", am.Handler(authSvc.Login))
+	mux.Handle("POST /auth.login", withClientIP(deps.TrustProxy)(am.Handler(authSvc.Login)))
 	mux.Handle("POST /price.get", am.Handler(apiprice.Get))
 	mux.HandleFunc("POST /order.create", orderSvc.Create)
 	mux.Handle("POST /order.getByToken", am.Handler(apiorder.GetByToken))
@@ -59,6 +64,51 @@ func Mount(mux *httpmux.Mux, am *arpc.Manager, deps Dependencies) {
 	admin.HandleFunc("GET /order.file", orderSvc.ReadFile)
 	admin.HandleFunc("GET /order.slip", orderSvc.ReadSlip)
 	admin.Handle("POST /price.save", am.Handler(apiprice.Save))
+}
+
+func withClientIP(trustProxy bool) httpmux.Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ip := ""
+			if trustProxy {
+				ip = parseRightmostXFF(r.Header.Values("X-Forwarded-For"))
+				if ip == "" {
+					ip = parseIP(r.Header.Get("X-Real-Ip"))
+				}
+			}
+			if ip == "" {
+				host, _, err := net.SplitHostPort(r.RemoteAddr)
+				if err != nil {
+					host = r.RemoteAddr
+				}
+				ip = parseIP(host)
+			}
+			if ip != "" {
+				r = r.WithContext(pkgauth.WithClientIP(r.Context(), ip))
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func parseRightmostXFF(values []string) string {
+	for i := len(values) - 1; i >= 0; i-- {
+		parts := strings.Split(values[i], ",")
+		for j := len(parts) - 1; j >= 0; j-- {
+			if ip := parseIP(parts[j]); ip != "" {
+				return ip
+			}
+		}
+	}
+	return ""
+}
+
+func parseIP(raw string) string {
+	addr, err := netip.ParseAddr(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
+	}
+	return addr.Unmap().String()
 }
 
 func requireAdmin(next http.Handler) http.Handler {
