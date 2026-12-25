@@ -293,6 +293,38 @@ button.mate:hover {
   font-weight: 600;
 }
 
+.queue h2.none {
+  margin-block: 10px;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.find {
+  position: sticky;
+  /* ชดเชย padding ของ .queue ไม่ให้แถวโผล่เหนือช่องค้นหา */
+  top: -14px;
+  z-index: 2;
+  margin: -4px -6px 0;
+  padding: 10px 6px 6px;
+  background: var(--ground);
+}
+
+.find input {
+  padding-right: 44px;
+}
+
+.find kbd {
+  position: absolute;
+  top: 50%;
+  right: 18px;
+  transform: translateY(calc(-50% + 2px));
+}
+
+.find:focus-within kbd {
+  display: none;
+}
+
 .queue summary {
   font-family: Kanit, sans-serif;
   cursor: pointer;
@@ -310,10 +342,12 @@ button.mate:hover {
 
 .order-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: 54px minmax(0, 1fr) auto;
   gap: 0 10px;
   width: 100%;
   padding: 10px 12px;
+  /* ไม่ให้ช่องค้นหาที่ติดด้านบนบัง */
+  scroll-margin: 104px 0 14px;
   border: 2px solid var(--edge);
   border-radius: 11px;
   background: var(--surface);
@@ -330,11 +364,11 @@ button.mate:hover {
   box-shadow: 5px 5px 0 var(--yellow);
 }
 
-.order-row > :nth-child(even) {
+.order-row > :nth-child(2n + 3) {
   text-align: right;
 }
 
-.order-row strong {
+.order-row :is(strong, small) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -361,6 +395,32 @@ button.mate:hover {
   font-size: 14px;
 }
 
+/* เลขออเดอร์เรียงแนวเดียวกันทุกแถว ไล่สายตาหาได้โดยไม่ต้องเปิด */
+.number {
+  grid-row: 1 / 3;
+  align-self: center;
+  font: 700 24px/1 Kanit, sans-serif;
+}
+
+.number mark {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.moved {
+  animation: moved 1.6s;
+}
+
+@keyframes moved {
+  0%,
+  60% {
+    --muted: #5f5b50;
+    --late: #c4262e;
+    background: var(--yellow);
+    color: var(--ink);
+  }
+}
+
 /* งานตรงหน้า */
 .desk {
   display: flex;
@@ -379,7 +439,12 @@ button.mate:hover {
 }
 
 .desk > header h1 {
-  font-size: 29px;
+  font-size: 31px;
+}
+
+.desk h1 small {
+  margin-left: 8px;
+  font: 500 19px Prompt, sans-serif;
 }
 
 .desk > header > span {
@@ -448,6 +513,27 @@ button.mate:hover {
   min-height: 62px;
 }
 
+.next-job {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: auto;
+}
+
+.next-job b {
+  font: 700 21px Kanit, sans-serif;
+}
+
+.rest {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+/* ส่งไรเดอร์แล้ว ไปงานอื่นก่อนได้ */
+.next-job + .action {
+  margin-left: 0;
+}
+
 .action {
   position: relative;
   flex: 1;
@@ -496,6 +582,52 @@ button.mate:hover {
 
 .action.hold span {
   position: relative;
+}
+
+/* ผลของการกดล่าสุด */
+.last-action {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+  padding: 8px 18px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #d9f3e2;
+  color: var(--ink);
+}
+
+.last-action b {
+  flex: 1;
+}
+
+.last-action button {
+  min-height: 40px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.finished {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  padding-top: 5vh;
+  font: 600 27px Kanit, sans-serif;
+}
+
+.finished .mate-face {
+  width: 210px;
+  animation: cheer 420ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes cheer {
+  from {
+    transform: scale(0.6) rotate(-8deg);
+  }
 }
 
 /* ตรวจสลิป */
@@ -920,7 +1052,11 @@ button.mate:hover {
 }
 
 .card h3 {
-  font-size: 20px;
+  font-size: 25px;
+}
+
+.card h3 small {
+  font: 500 17px Prompt, sans-serif;
 }
 
 .card ul {
@@ -957,26 +1093,13 @@ button.mate:hover {
   max-width: calc(100vw - 380px);
   padding: 12px 20px;
   border-radius: 12px;
-  background: var(--ink);
+  background: #c4262e;
   box-shadow: 0 8px 24px rgb(11 14 28 / 0.35);
   color: #fff;
 }
 
 .dark .toast {
   outline: 2px solid var(--edge);
-}
-
-.toast.error {
-  background: #c4262e;
-}
-
-.toast button {
-  min-height: 38px;
-  border: 0;
-  background: none;
-  color: var(--yellow);
-  font-weight: 600;
-  white-space: nowrap;
 }
 
 .knock {
@@ -1240,6 +1363,10 @@ button.mate:hover {
     overflow: visible;
   }
 
+  .find {
+    top: 0;
+  }
+
   .desk,
   .quiet {
     display: none;
@@ -1360,14 +1487,24 @@ button.mate:hover {
     padding: 10px 14px;
   }
 
-  .desk-actions > p,
-  kbd {
+  .desk-actions > p:not(.rest),
+  .admin kbd {
     display: none;
+  }
+
+  .desk-actions {
+    gap: 8px;
   }
 
   .desk-actions .button,
   .action {
     min-height: 56px;
+    padding-inline: 12px;
+    white-space: nowrap;
+  }
+
+  .next-job span {
+    display: none;
   }
 
   .action {

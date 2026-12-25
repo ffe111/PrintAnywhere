@@ -24,6 +24,26 @@ const LATE_AFTER: Partial<Record<Stage, number>> = {
   discount: 10,
 }
 
+/** เลขที่คนใช้เรียกกัน ทุกออเดอร์ขึ้นต้น PA- เหมือนกันจึงตัดออก */
+export function shortId(order: Order): string {
+  return order.id.replace(/^PA-/, '')
+}
+
+/** ค้นจากเลข ชื่อ หรือเบอร์ เลขที่ตรงพอดีขึ้นก่อน */
+export function searchOrders(orders: Order[], input: string): Order[] {
+  let term = input.trim().toLowerCase().replace(/^pa-?(?=\d)/, '')
+  let digits = term.replaceAll('-', '')
+  let isPhone = /^\d+$/.test(digits)
+  return orders
+    .filter(
+      (order) =>
+        shortId(order).toLowerCase().includes(term) ||
+        order.customer.name.toLowerCase().includes(term) ||
+        (isPhone && order.customer.phone.replaceAll('-', '').includes(digits)),
+    )
+    .sort((a, b) => Number(shortId(b) === term) - Number(shortId(a) === term))
+}
+
 export function stageOf(order: Order): Stage {
   switch (order.status) {
     case 'awaiting_payment':
