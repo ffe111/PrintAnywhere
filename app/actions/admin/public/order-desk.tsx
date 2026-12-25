@@ -75,7 +75,7 @@ export const OrderDesk = clientEntry(
     handle.queueTask(() => {
       let polling = false
       timer = setInterval(async () => {
-        if (document.hidden || polling || busy) return
+        if (polling || busy) return
         polling = true
         await refresh()
         polling = false
