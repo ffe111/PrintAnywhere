@@ -2,7 +2,7 @@
 
 - [requirements.md](requirements.md): ขอบเขตระบบ แผน และเรื่องที่ต้องยืนยัน
 - [pricing.md](pricing.md): ข้อมูลร้านและราคา ถอดจากภาพของร้าน
-- [backend-handoff.md](backend-handoff.md): วิธีต่อหลังบ้านจริงเข้ากับ mock-up
+- [backend-handoff.md](backend-handoff.md): หน้าเว็บคุยกับหลังบ้านอย่างไร
 
 ## ไฟล์ต้นฉบับจากร้าน
 

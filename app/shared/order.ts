@@ -32,7 +32,7 @@ export type Receive =
       name: string
       phone: string
       address: string
-      riderNote: string
+      riderNote?: string
     }
 
 export interface PrintFile {

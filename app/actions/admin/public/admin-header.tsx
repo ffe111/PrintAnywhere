@@ -29,7 +29,9 @@ export function AdminHeader(
         <div class="topbar-tools">
           {current === 'orders' && <SoundToggle />}
           <ThemeToggle dark={dark} />
-          <a href={routes.admin.login.href()}>ออกจากระบบ</a>
+          <form class="logout" action={routes.admin.logout.href()} method="post">
+            <button type="submit">ออกจากระบบ</button>
+          </form>
         </div>
       </header>
     )

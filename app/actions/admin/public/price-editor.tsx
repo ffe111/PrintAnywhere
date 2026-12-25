@@ -2,7 +2,7 @@ import { clientEntry, on, type Handle } from 'remix/component'
 
 import { routes } from '../../../routes.ts'
 import { RATE_KEYS, RATE_LABELS, type PriceTable } from '../../../shared/pricing.ts'
-import { callApi } from '../../public/api.ts'
+import { ApiError, callApi } from '../../public/api.ts'
 
 export const PriceEditor = clientEntry(
   import.meta.url,
@@ -37,14 +37,23 @@ export const PriceEditor = clientEntry(
               message = null
               handle.update()
               try {
-                prices = await callApi<PriceTable>(routes.adminApi.savePrices.href(), {
+                let updated = await callApi<PriceTable>(routes.adminApi.savePrices.href(), {
                   method: 'PUT',
                   body: next,
+                  signal: handle.signal,
                 })
+                if (handle.signal.aborted) return
+                prices = updated
                 message = { text: 'บันทึกราคาแล้ว' }
               } catch (error) {
+                if (handle.signal.aborted) return
+                if (error instanceof ApiError && error.status === 401) {
+                  window.location.assign(routes.admin.login.href())
+                  return
+                }
                 message = { text: (error as Error).message, error: true }
               }
+              if (handle.signal.aborted) return
               saving = false
               handle.update()
             }),

@@ -10,7 +10,7 @@ import {
   type Order,
 } from '../../../shared/order.ts'
 import { formatBaht, sheetCount } from '../../../shared/pricing.ts'
-import { callApi } from '../../public/api.ts'
+import { ApiError, callApi } from '../../public/api.ts'
 import { NightMate } from '../../public/night-mate.tsx'
 import { RollingNumber } from '../../public/rolling-number.tsx'
 import { playKnock, playStamp, playTick } from '../../public/sound.ts'
@@ -77,10 +77,20 @@ export const OrderDesk = clientEntry(
     // เพิ่มทุกครั้งที่แอดมินสั่งงาน เพื่อทิ้งผล poll ที่เริ่มก่อนหน้านั้น
     let revision = 0
     let savingTicks = 0
+    let timer: ReturnType<typeof setInterval> | undefined
+
+    /** เซสชันหมดอายุ พาไปล็อกอินใหม่ คืน true ถ้าใช่ */
+    function leftForLogin(error: unknown): boolean {
+      if (!(error instanceof ApiError) || error.status !== 401) return false
+      clearInterval(timer)
+      window.location.assign(routes.admin.login.href())
+      return true
+    }
 
     handle.queueTask(() => {
       let polling = false
-      let timer = setInterval(async () => {
+      // ไม่หยุดตอนแท็บถูกซ่อน พนักงานสลับไปแอปอื่นแล้วยังต้องได้ยินเมื่องานเข้า
+      timer = setInterval(async () => {
         if (polling || busy || savingTicks > 0) return
         polling = true
         await refresh()
@@ -121,7 +131,8 @@ export const OrderDesk = clientEntry(
           if (arrived) announce(arrived)
           if (!selectedId) selectedId = nextToDo(orders, now)?.id ?? null
         }
-      } catch {
+      } catch (error) {
+        if (handle.signal.aborted || leftForLogin(error)) return
         offline = true
       }
       if (!handle.signal.aborted) handle.update()
@@ -176,6 +187,7 @@ export const OrderDesk = clientEntry(
       try {
         await work()
       } catch (error) {
+        if (leftForLogin(error)) return
         show({ text: (error as Error).message, error: true })
       }
       revision++
@@ -242,6 +254,7 @@ export const OrderDesk = clientEntry(
           body: { job, printed },
         })
       } catch (error) {
+        if (leftForLogin(error)) return
         show({ text: (error as Error).message, error: true })
       }
       savingTicks--
@@ -354,35 +367,6 @@ export const OrderDesk = clientEntry(
               </details>
             </>
           )}
-          {/* เครื่องมือของ mock-up ลบเมื่อต่อหลังบ้านจริง */}
-          <div class="mock-tools">
-            <p>ข้อมูลตัวอย่าง</p>
-            <button
-              type="button"
-              disabled={busy}
-              mix={on('click', () =>
-                run(async () => {
-                  await callApi(routes.mockApi.order.href(), { method: 'POST' })
-                }),
-              )}
-            >
-              จำลองออเดอร์เข้า
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              mix={on('click', () =>
-                run(async () => {
-                  await callApi(routes.mockApi.reset.href(), { method: 'POST' })
-                  orders = await callApi<Order[]>(routes.adminApi.orders.href())
-                  now = Date.now()
-                  select(nextToDo(orders, now)?.id ?? null)
-                }),
-              )}
-            >
-              เริ่มข้อมูลใหม่
-            </button>
-          </div>
         </nav>
       )
     }
@@ -411,22 +395,6 @@ export const OrderDesk = clientEntry(
               onHold={() => void review(order)}
             />
           </>
-        )
-      }
-      if (order.status === 'slip_rejected') {
-        return (
-          <button
-            type="button"
-            class="button mock"
-            disabled={busy}
-            mix={on('click', () =>
-              run(async () => {
-                await callApi(routes.mockApi.slip.href({ orderId: order.id }), { method: 'POST' })
-              }),
-            )}
-          >
-            จำลองลูกค้าแนบสลิปใหม่
-          </button>
         )
       }
       if (!nextStatus(order)) return null

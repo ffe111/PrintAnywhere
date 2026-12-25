@@ -197,7 +197,7 @@ export function HandoverPanel(handle: Handle<{ order: Order; receive: Receive }>
       ['ชื่อผู้รับ', receive.name],
       ['เบอร์โทร', receive.phone],
       ['ที่อยู่', receive.address],
-      ['บอกไรเดอร์', receive.riderNote],
+      ['บอกไรเดอร์', receive.riderNote ?? ''],
     ]
     return (
       <>

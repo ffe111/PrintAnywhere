@@ -62,10 +62,6 @@
   background: #ffe04a;
 }
 
-.admin .button.mock {
-  border-style: dashed;
-}
-
 .admin input:is([type='text'], [type='search'], [type='number']),
 .login input {
   min-height: 46px;
@@ -129,10 +125,12 @@ kbd {
   text-align: center;
 }
 
-.mock-note {
-  color: var(--muted);
+.login-error {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fdecec;
+  color: #a61d24;
   font-size: 14px;
-  text-align: center;
 }
 
 /* แถบบน */
@@ -156,6 +154,10 @@ kbd {
   gap: 4px;
 }
 
+.logout {
+  display: flex;
+  margin: 0;
+}
 .topbar :is(a, .topbar-tools button) {
   display: inline-flex;
   align-items: center;
@@ -357,33 +359,6 @@ button.mate:hover {
   padding: 2px 6px;
   color: var(--muted);
   font-size: 14px;
-}
-
-.mock-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 26px;
-  padding-top: 14px;
-  border-top: 1px dashed var(--muted);
-  font-size: 14px;
-}
-
-.mock-tools p {
-  width: 100%;
-  color: var(--muted);
-}
-
-.mock-tools button {
-  min-height: 38px;
-  padding: 2px 12px;
-  border: 2px dashed var(--muted);
-  border-radius: 8px;
-  background: transparent;
-}
-
-.mock-tools button:hover:not(:disabled) {
-  background: var(--soft);
 }
 
 /* งานตรงหน้า */
@@ -1139,7 +1114,6 @@ button.mate:hover {
 }
 
 @media (max-width: 1180px) {
-  .topbar-tools a,
   .theme-toggle span {
     position: absolute;
     width: 1px;
