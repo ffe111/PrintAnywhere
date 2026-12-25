@@ -983,54 +983,169 @@ button.mate:hover {
   font: 600 25px Kanit, sans-serif;
 }
 
-.print-jobs {
+/* การ์ดละไฟล์ */
+.print-files {
   display: grid;
-  gap: 14px;
+  gap: 18px;
+  max-width: 980px;
+  container-type: inline-size;
+}
+
+.print-files > li {
+  border: 3px solid var(--edge);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.print-files header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.print-files header > div {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ชื่อไฟล์ของลูกค้ายาวและไม่มีเว้นวรรคได้ */
+.print-files h2 {
+  display: -webkit-box;
+  font: 600 18px/1.4 Prompt, sans-serif;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.print-files header p {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.print-files header a {
+  flex: none;
 }
 
 .print-jobs li {
   position: relative;
-  display: grid;
-  grid-template-columns: 92px minmax(0, 1fr) auto auto;
+  display: flex;
   align-items: center;
-  gap: 8px 22px;
+  gap: 18px;
   padding: 14px 18px;
-  border: 3px solid var(--edge);
-  border-radius: 14px;
-  background: var(--surface);
+}
+
+.print-jobs li + li {
+  border-top: 1px solid var(--line);
+}
+
+.print-jobs:last-child > li:last-child {
+  border-radius: 0 0 11px 11px;
 }
 
 .print-jobs [data-printed] {
   background: var(--soft);
 }
 
-.print-jobs [data-printed] h2 {
-  text-decoration: line-through;
-  text-decoration-thickness: 3px;
+.print-jobs [data-printed] > :is(.sheet-icon, .job-settings, .sheets) {
+  opacity: 0.55;
 }
 
-.print-jobs h2 {
-  font-size: 22px;
+.sheet-icon {
+  flex: none;
+  width: 60px;
 }
 
-.print-jobs div > p {
+/* ชื่อค่าอยู่เหนือค่า เรียงเหมือนหน้าต่างสั่งพิมพ์ */
+.job-settings {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(74px, 1.15fr) 1.1fr 0.85fr 1fr 0.8fr;
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.job-settings :is(dt, small) {
   color: var(--muted);
-  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.job-settings small {
+  display: block;
+  margin-top: 2px;
+}
+
+.job-settings b {
+  display: inline-block;
+  font-size: 18px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* เลขหน้าอาจยาว เช่น 1, 3-4, 6, 9-12 */
+.job-settings > :first-child b {
+  white-space: normal;
+}
+
+@container (max-width: 760px) {
+  .job-settings {
+    grid-template-columns: minmax(92px, 1.2fr) minmax(96px, 1fr) minmax(54px, 0.8fr);
+    column-gap: 8px;
+  }
+}
+
+@container (max-width: 330px) {
+  .sheet-icon {
+    display: none;
+  }
+
+  .job-settings {
+    grid-template-columns: 90px 86px 1fr;
+  }
+}
+
+/* ค่าที่ต่างจากงานทั่วไป ต้องเปลี่ยนที่เครื่อง */
+.job-settings [data-mark] {
+  padding: 0 9px;
+  border-radius: 7px;
+  background: var(--ink);
+  color: #fff;
+}
+
+.dark .job-settings [data-mark] {
+  background: #f3f1e8;
+  color: var(--ink);
+}
+
+.job-settings [data-mark='color'] {
+  background: linear-gradient(100deg, #c4262e, #b3277f 45%, #1f63b4);
+  color: #fff;
+}
+
+.job-settings [data-mark='copies'],
+.job-settings [data-mark='pages'] {
+  background: var(--yellow);
+  color: var(--ink);
 }
 
 .sheets {
+  flex: none;
+  min-width: 62px;
   text-align: center;
 }
 
 .sheets strong {
   display: block;
-  font: 600 44px/1 Kanit, sans-serif;
+  font: 600 40px/1 Kanit, sans-serif;
 }
 
-.print-links {
-  display: grid;
-  justify-items: center;
-  font-size: 14px;
+.collate {
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 11px 11px;
+  background: var(--soft);
 }
 
 .tick {
@@ -1076,7 +1191,6 @@ button.mate:hover {
 
 /* ส่งมอบ */
 .print-progress,
-.print-jobs,
 .last-action {
   max-width: 980px;
 }
@@ -1573,23 +1687,6 @@ button.mate:hover {
   .theme-toggle i {
     margin: 0;
   }
-
-  .print-jobs li {
-    grid-template-columns: 74px minmax(0, 1fr) auto;
-  }
-
-  .print-links {
-    grid-column: 2;
-    grid-row: 2;
-    grid-auto-flow: column;
-    gap: 16px;
-    justify-content: start;
-    align-items: center;
-  }
-
-  .tick {
-    grid-column: 3;
-  }
 }
 
 /* มือถือ: ดูทีละหน้า */
@@ -1780,24 +1877,46 @@ button.mate:hover {
     font-size: 19px;
   }
 
+  .print-files header {
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    padding: 10px 14px;
+  }
+
+  .print-files header > div {
+    flex-basis: 100%;
+  }
+
   .print-jobs li {
-    grid-template-columns: 62px minmax(0, 1fr);
-    gap: 8px 12px;
-    padding: 12px;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    padding: 12px 14px;
   }
 
-  .print-jobs h2 {
-    font-size: 19px;
+  .sheet-icon {
+    width: 44px;
   }
 
-  .print-links,
-  .tick {
-    grid-column: 2;
-    grid-row: auto;
+  .job-settings {
+    flex-basis: calc(100% - 60px);
+  }
+
+  .job-settings b {
+    font-size: 16px;
+  }
+
+  .sheets {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
   }
 
   .sheets strong {
-    font-size: 34px;
+    font-size: 32px;
+  }
+
+  .tick {
+    margin-left: auto;
   }
 
   .copy-list div {

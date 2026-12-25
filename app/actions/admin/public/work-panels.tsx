@@ -2,7 +2,6 @@ import { on, ref, type Handle } from 'remix/component'
 
 import { routes } from '../../../routes.ts'
 import {
-  describeJob,
   jobKey,
   RECEIVE_LABELS,
   type Order,
@@ -13,6 +12,7 @@ import { CopyButton } from '../../public/copy-button.tsx'
 import { Krud } from '../../public/krud.tsx'
 import { NightMate } from '../../public/night-mate.tsx'
 import { Rider } from '../../public/street-art.tsx'
+import { PrintFiles } from './print-files.tsx'
 
 const REJECT_REASONS = ['ยอดเงินไม่ตรง', 'ภาพสลิปไม่ชัด', 'บัญชีปลายทางไม่ถูกต้อง', 'สลิปซ้ำ']
 
@@ -165,46 +165,26 @@ export function DiscountPanel(handle: Handle<{ order: Order; onAgree: (total: nu
                 : `ลดให้ ${formatBaht(regular - total)} บาท (${formatBaht(Math.round((1 - total / regular) * 100))}%)`}
           </p>
         </form>
-        <dl class="copy-list">
-          {order.files.map((file) => (
-            <div key={file.id}>
-              <dt>{file.name}</dt>
-              <dd>
-                {file.jobs
-                  .map((job) => `${formatBaht(sheetCount(job))} แผ่น · ${describeJob(job)}`)
-                  .join('\n')}
-              </dd>
-              <a
-                class="button"
-                href={routes.adminApi.file.href({ orderId: order.id, fileId: file.id })}
-                target="_blank"
-                rel="noreferrer"
-              >
-                เปิดไฟล์
-              </a>
-            </div>
-          ))}
-        </dl>
+        <PrintFiles order={order} />
       </>
     )
   }
 }
 
-/** ใบงานปริ้น ติ๊กทีละรายการ แถบครืดดดยาวตามจำนวนแผ่นที่เสร็จ */
+/** แถบครืดดดยาวตามจำนวนแผ่นที่เสร็จ */
 export function PrintPanel(
   handle: Handle<{ order: Order; onToggle: (job: string, printed: boolean) => void }>,
 ) {
-  let justTicked: string | null = null
-
   return () => {
     let { order, onToggle } = handle.props
     let jobs = order.files.flatMap((file) =>
-      file.jobs.map((job, index) => ({ file, job, key: jobKey(file.id, index) })),
+      file.jobs.map((job, index) => ({
+        sheets: sheetCount(job),
+        printed: order.printed.includes(jobKey(file.id, index)),
+      })),
     )
-    let total = jobs.reduce((sum, { job }) => sum + sheetCount(job), 0)
-    let finished = jobs
-      .filter(({ key }) => order.printed.includes(key))
-      .reduce((sum, { job }) => sum + sheetCount(job), 0)
+    let total = jobs.reduce((sum, { sheets }) => sum + sheets, 0)
+    let finished = jobs.reduce((sum, { sheets, printed }) => sum + (printed ? sheets : 0), 0)
 
     return (
       <>
@@ -214,50 +194,7 @@ export function PrintPanel(
             {formatBaht(finished)}/{formatBaht(total)} แผ่น
           </p>
         </div>
-        <ul class="print-jobs">
-          {jobs.map(({ file, job, key }) => {
-            let printed = order.printed.includes(key)
-            let href = routes.adminApi.file.href({ orderId: order.id, fileId: file.id })
-            return (
-              <li key={key} data-printed={printed ? 'true' : undefined}>
-                <p class="sheets">
-                  <strong>{formatBaht(sheetCount(job))}</strong> แผ่น
-                </p>
-                <div>
-                  <h2>{describeJob(job)}</h2>
-                  <p>
-                    {file.name} · หน้า {job.pageRange}
-                    {job.pageCount < file.pages && ` จาก ${file.pages}`}
-                  </p>
-                </div>
-                <div class="print-links">
-                  <a class="button" href={href} target="_blank" rel="noreferrer">
-                    เปิดไฟล์
-                  </a>
-                  <a href={`${href}?download`} download={file.name}>
-                    ดาวน์โหลด
-                  </a>
-                </div>
-                <label class="tick">
-                  <input
-                    type="checkbox"
-                    checked={printed}
-                    mix={on('change', (event) => {
-                      justTicked = event.currentTarget.checked ? key : null
-                      onToggle(key, event.currentTarget.checked)
-                    })}
-                  />
-                  ปริ้นแล้ว
-                </label>
-                {justTicked === key && printed && (
-                  <span class="sfx pop" aria-hidden="true">
-                    แชะ!
-                  </span>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+        <PrintFiles order={order} onToggle={onToggle} />
       </>
     )
   }
