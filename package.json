@@ -8,7 +8,8 @@
     "start": "cross-env NODE_ENV=production node --import remix/node-tsx server.ts",
     "test": "cross-env NODE_ENV=test remix test",
     "typecheck": "tsc --noEmit",
-    "demo:build": "node --import remix/node-tsx demo/build.ts"
+    "demo:build": "node --import remix/node-tsx demo/build.ts",
+    "art:build": "node art/build.js"
   },
   "engines": {
     "node": ">=24.3.0",
@@ -22,6 +23,7 @@
   "devDependencies": {
     "@types/node": "latest",
     "esbuild": "^0.27.2",
+    "harfbuzzjs": "^1.6.4",
     "typescript": "latest"
   }
 }

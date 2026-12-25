@@ -17,11 +17,12 @@ import { SHOP } from '../../../shared/shop.ts'
 import { callApi, uploadForm } from '../../public/api.ts'
 import { CopyButton } from '../../public/copy-button.tsx'
 import { KrudProgress } from '../../public/krud.tsx'
-import { NightMate, type Mood } from '../../public/night-mate.tsx'
+import type { Mood } from '../../public/night-mate.tsx'
 import { QuoteTable, ReceiptHead } from '../../public/receipt.tsx'
+import { RiderLogo } from '../../public/rider-logo.tsx'
 import { bangkokMinutes, skyAt } from '../../public/sky.ts'
 import { playStamp } from '../../public/sound.ts'
-import { Rider, ShopFront, Sky } from '../../public/street-art.tsx'
+import { Backdrop, Rider, ShopFront } from '../../public/street-art.tsx'
 import { SampleQr } from './sample-qr.tsx'
 import { ShopLocation } from './shop-location.tsx'
 
@@ -276,7 +277,7 @@ export const OrderTracker = clientEntry(
                     })}
                   />
                   <span>
-                    <b>{RECEIVE_LABELS[id]}</b>
+                    {id === 'pickup' ? <b>{RECEIVE_LABELS[id]}</b> : <RiderLogo app={id} />}
                     {detail}
                   </span>
                 </label>
@@ -403,7 +404,7 @@ export const OrderTracker = clientEntry(
             style={sky.style}
             aria-labelledby="track-title"
           >
-            <Sky sunUp={sky.sunUp} />
+            <Backdrop sunUp={sky.sunUp} travel={sky.travel} />
             <div class="track-copy">
               <p>ออเดอร์ {order.id}</p>
               <div role="status" data-problem={order.status === 'slip_rejected' ? 'true' : undefined}>
@@ -424,16 +425,16 @@ export const OrderTracker = clientEntry(
             </div>
             <div class="track-shop">
               <p class="mate-says">{says}</p>
-              <ShopFront printing={order.status === 'printing'}>
-                <NightMate mood={mood} />
-              </ShopFront>
+              <ShopFront mood={mood} />
               {stamped && (
                 <span class="sfx stamp" aria-hidden="true">
                   ปึ้ง!
                 </span>
               )}
             </div>
-            {order.status === 'delivering' && <Rider />}
+            {order.status === 'delivering' && order.receive && order.receive.method !== 'pickup' && (
+              <Rider app={order.receive.method} />
+            )}
           </section>
 
           <div class="track-body">

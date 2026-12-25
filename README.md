@@ -20,6 +20,12 @@ npm run dev
 
 ตรวจโค้ดด้วย `npm test` และ `npm run typecheck`
 
+## ภาพถนนและหน้าร้าน
+
+ภาพใน `public/street` วาดด้วยโค้ดใน `art/street.js` แก้แล้วรัน `npm run art:build` (ต้องต่อเน็ตเพื่อโหลดฟอนต์ Kanit) ชื่อร้านรอบข้างและเวลาปิดอยู่ใน `app/actions/public/street-shops.ts`
+
+โลโก้ LINE MAN และ Grab เป็นเครื่องหมายการค้าของเจ้าของ ใช้บอกว่าร้านส่งผ่านแอปไหนเท่านั้น
+
 ## เว็บตัวอย่างบน GitHub Pages
 
 https://ffe111.github.io/PrintAnywhere/ เป็นไฟล์นิ่ง ใช้ UI ชุดเดียวกับเว็บจริง แต่การสั่งงานจำลองในเบราว์เซอร์ ไม่มีหน้าแอดมิน

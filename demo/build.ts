@@ -25,7 +25,7 @@ const adaptForPages: Plugin = {
       }
 
       let contents = (await readFile(file, 'utf8')).replace(
-        /(['"])\/(logo\.png|pdfjs-dist\/)/g,
+        /(['"`])\/(logo\.png|pdfjs-dist\/|street\/)/g,
         `$1${BASE}/$2`,
       )
       if (name === 'routes.ts') {
@@ -79,6 +79,7 @@ await build({
 for (let file of ['logo.png', 'base.css', 'customer.css', 'home.css', 'order.css', 'order-page.css']) {
   await cp(`public/${file}`, `${OUT}/${file}`)
 }
+await cp('public/street', `${OUT}/street`, { recursive: true })
 for (let part of ['build/pdf.min.mjs', 'build/pdf.worker.min.mjs', 'cmaps', 'standard_fonts', 'wasm', 'iccs', 'LICENSE']) {
   await cp(`node_modules/pdfjs-dist/${part}`, `${OUT}/pdfjs-dist/${part}`, { recursive: true })
 }

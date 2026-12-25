@@ -2,7 +2,7 @@ import { clientEntry, on, type Handle } from 'remix/component'
 
 import { OrderButton } from './order-button.tsx'
 import { bangkokMinutes, formatClock, skyAt } from './sky.ts'
-import { Rider, ShopFront, Sky } from './street-art.tsx'
+import { Backdrop, Neighbors, Rider, ShopFront } from './street-art.tsx'
 
 const DAY = 1440
 /** แถบเวลาเริ่มหกโมงเช้า เพื่อให้ช่วงกลางคืนต่อเนื่องกัน */
@@ -16,18 +16,6 @@ const HEADLINES: { until: number; text: string }[] = [
   { until: 17, text: 'ไม่ต้องรีบก่อนร้านปิด เพราะเราไม่ปิด' },
   { until: 20, text: 'ร้านอื่นเริ่มปิดแล้ว เรายังเปิด' },
   { until: 24, text: 'เขาปิดกันหมดแล้ว เรายังปริ้นอยู่' },
-]
-
-/** ร้านสมมติรอบข้าง เปิดแปดโมงเช้า */
-const NEIGHBORS = [
-  { name: 'ซ่อมมือถือ', closes: 20, height: 196, color: '#6d7f86' },
-  { name: 'ร้านหนังสือ', closes: 19, height: 232, color: '#8a6f78' },
-  { name: 'เครื่องเขียน', closes: 18, height: 204, color: '#6b7596' },
-  { name: 'ถ่ายเอกสาร', closes: 17, height: 224, color: '#7d8b7a' },
-  { name: 'ร้านปริ้น', closes: 17.5, height: 212, color: '#86788f' },
-  { name: 'ร้านรูป', closes: 19, height: 238, color: '#6f8391' },
-  { name: 'ของขวัญ', closes: 20, height: 200, color: '#8d7a66' },
-  { name: 'ร้านกาแฟ', closes: 18, height: 226, color: '#738073' },
 ]
 
 /** ถนนที่เวลาเดินวนเองทั้งวัน จับเลื่อนเองได้ แล้วจะเดินต่อเมื่อปล่อยไว้สักครู่ */
@@ -76,22 +64,8 @@ export const StreetHero = clientEntry(
 
     return () => {
       let hour = minutes / 60
-      let { bright, sunUp, style } = skyAt(minutes)
+      let { bright, sunUp, travel, style } = skyAt(minutes)
       let headline = HEADLINES.find((candidate) => hour < candidate.until)!
-      let shops = NEIGHBORS.map(({ name, closes, height, color }) => (
-        <div
-          key={name}
-          class={hour >= closes || hour < 8 ? 'shop closed' : 'shop'}
-          style={{ '--height': `${height}px`, '--wall': color }}
-        >
-          <div class="shop-sign">{name}</div>
-          <div class="shop-door">
-            <div class="shutter">
-              <span>ปิด {formatClock(closes * 60)}</span>
-            </div>
-          </div>
-        </div>
-      ))
 
       return (
         <section
@@ -100,7 +74,9 @@ export const StreetHero = clientEntry(
           style={style}
           aria-labelledby="hero-title"
         >
-          <Sky sunUp={sunUp} />
+          <Backdrop sunUp={sunUp} travel={travel}>
+            <Neighbors hour={hour} />
+          </Backdrop>
           <div class="hero-copy">
             <div class="clock" aria-hidden="true">
               <span>{formatClock(minutes)}</span>
@@ -125,12 +101,16 @@ export const StreetHero = clientEntry(
             </div>
           </div>
 
-          <div class="street" aria-hidden="true">
-            {shops.slice(0, 4)}
-            <ShopFront printing />
-            {shops.slice(4)}
+          <div class="stage" aria-hidden="true">
+            <ShopFront mood="printing" />
+            <img src="/street/front.svg" alt="" />
+            <span class="sfx snore">z</span>
+            <span class="sfx snore">z</span>
+            <i class="parcel" />
+            <Rider app="lineman" />
+            <Rider app="grab" />
           </div>
-          <Rider />
+          <div class="grain" />
 
           <div class="road">
             <div>

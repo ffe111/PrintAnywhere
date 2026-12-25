@@ -6,6 +6,7 @@ import { Document } from './document.tsx'
 import { OrderDock } from './public/order-dock.tsx'
 import { OrderFlow } from './public/order-flow.tsx'
 import { PriceCalculator } from './public/price-calculator.tsx'
+import { RiderLogo } from './public/rider-logo.tsx'
 import { StreetHero } from './public/street-hero.tsx'
 import { ChatButton, SiteHeader, telHref } from './site-header.tsx'
 
@@ -58,7 +59,9 @@ export function HomePage(handle: Handle<{ prices: PriceTable; now: Date }>) {
                 เปิด 24 ชม. ทุกวัน
               </li>
               <li>
-                <b>LINE MAN หรือ Grab</b>
+                <b class="riders">
+                  <RiderLogo app="lineman" /> หรือ <RiderLogo app="grab" />
+                </b>
                 เรียกเองก็ได้ หรือให้ร้านเรียกให้ ค่าส่งแยกต่างหาก
               </li>
             </ul>

@@ -26,7 +26,9 @@ export function skyAt(minutes: number) {
   return {
     bright: night < 0.15 && dusk < 0.45,
     sunUp,
-    style: { '--night': night, '--dusk': dusk, '--travel': travel },
+    travel,
+    // ปัดเศษไว้ ทั้งฉากจะได้ไม่ต้องคำนวณสไตล์ใหม่ทุกเฟรม
+    style: { '--night': night.toFixed(2), '--dusk': dusk.toFixed(2) },
   }
 }
 

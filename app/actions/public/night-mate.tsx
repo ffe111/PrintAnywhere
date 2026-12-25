@@ -4,15 +4,27 @@ export type Mood = 'awake' | 'worried' | 'printing' | 'happy' | 'asleep'
 
 /** พี่กะดึก: เครื่องปริ้นที่เฝ้าร้านทั้งคืน สีหน้าบอกสถานการณ์ แต่ต้องมีข้อความกำกับเสมอ */
 export function NightMate(handle: Handle<{ mood: Mood }>) {
-  let clipId = `${handle.id}-mouth`
   return () => {
     let { mood } = handle.props
-    let stroke = { fill: 'none', stroke: '#17181a', 'stroke-linecap': 'round' } as const
     return (
       <svg class="mate-face" data-mood={mood} viewBox="0 0 120 100" aria-hidden="true">
         <rect x="28" y="4" width="64" height="16" rx="5" fill="#17181a" />
         <rect x="8" y="16" width="104" height="62" rx="15" fill="#fff" stroke="#17181a" stroke-width="5" />
 
+        <MateFeatures mood={mood} />
+      </svg>
+    )
+  }
+}
+
+/** ตา ปาก และกระดาษที่ออกจากเครื่อง ใช้วาดทับเครื่องถ่ายในภาพหน้าร้านด้วย */
+export function MateFeatures(handle: Handle<{ mood: Mood }>) {
+  let clipId = `${handle.id}-mouth`
+  return () => {
+    let { mood } = handle.props
+    let stroke = { fill: 'none', stroke: '#17181a', 'stroke-linecap': 'round' } as const
+    return (
+      <>
         {mood === 'asleep' && (
           <>
             <path d="M30 43q9 8 18 0M72 43q9 8 18 0" stroke-width="5" {...stroke} />
@@ -52,7 +64,7 @@ export function NightMate(handle: Handle<{ mood: Mood }>) {
           </g>
         </g>
         <rect x="32" y="62" width="56" height="7" rx="3.5" fill="#17181a" />
-      </svg>
+      </>
     )
   }
 }
