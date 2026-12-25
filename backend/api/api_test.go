@@ -673,3 +673,83 @@ func TestLoginRateLimitAndProxyTrust(t *testing.T) {
 		assert.Equal(t, "TOO_MANY_REQUESTS", r.Error.Code)
 	})
 }
+
+func (e *apiEnv) adminOrder(t *testing.T, path string, body map[string]any) (apiorder.Order, string) {
+	t.Helper()
+	_, res := e.postJSON(t, path, body, e.token)
+	if !res.OK {
+		require.NotNil(t, res.Error)
+		return apiorder.Order{}, res.Error.Code
+	}
+	var order apiorder.Order
+	require.NoError(t, json.Unmarshal(res.Result, &order))
+	return order, ""
+}
+
+func (e *apiEnv) orderInReview(t *testing.T) (token string, order apiorder.Order) {
+	t.Helper()
+	page := pricing.PageSettings{Paper: pricing.PaperA4, Color: pricing.ColorBW, Sides: 1, Copies: 1}
+	token = e.createOrder(t, "Alice", "0800000001", [][]pricing.PageSettings{{page}}, samplePDF, "a.pdf")
+	_, res := e.submitSlip(t, token, samplePNG)
+	require.True(t, res.OK)
+	require.NoError(t, json.Unmarshal(res.Result, &order))
+	return token, order
+}
+
+func lastAt(o apiorder.Order) string { return o.Events[len(o.Events)-1].At }
+
+func TestUndo(t *testing.T) {
+	env := newTestEnv(t)
+	token, order := env.orderInReview(t)
+	id := order.ID
+
+	approved, code := env.adminOrder(t, "/order.reviewSlip", map[string]any{"id": id, "approved": true})
+	require.Empty(t, code)
+	undone, code := env.adminOrder(t, "/order.undo", map[string]any{"id": id, "eventAt": lastAt(approved)})
+	require.Empty(t, code)
+	assert.Equal(t, "slip_review", undone.Status)
+	assert.Equal(t, "undone", undone.Events[len(undone.Events)-1].Type)
+
+	_, code = env.adminOrder(t, "/order.undo", map[string]any{"id": id, "eventAt": lastAt(approved)})
+	assert.Equal(t, "CONFLICT", code, "the same action cannot be undone twice")
+
+	rejected, code := env.adminOrder(t, "/order.reviewSlip", map[string]any{"id": id, "approved": false, "reason": "x"})
+	require.Empty(t, code)
+	_, res := env.submitSlip(t, token, sampleJPEG)
+	require.True(t, res.OK)
+	_, code = env.adminOrder(t, "/order.undo", map[string]any{"id": id, "eventAt": lastAt(rejected)})
+	assert.Equal(t, "CONFLICT", code, "a new slip from the customer blocks the undo")
+
+	_, code = env.adminOrder(t, "/order.undo", map[string]any{"id": id, "eventAt": "nonsense"})
+	assert.Equal(t, "VALIDATION", code)
+}
+
+func TestSetPrinted(t *testing.T) {
+	env := newTestEnv(t)
+	_, order := env.orderInReview(t)
+	id := order.ID
+	assert.NotNil(t, order.Printed)
+	assert.Empty(t, order.Printed)
+
+	tick := func(job string, printed bool) (apiorder.Order, string) {
+		return env.adminOrder(t, "/order.setPrinted", map[string]any{"id": id, "job": job, "printed": printed})
+	}
+
+	_, code := tick("f1:0", true)
+	assert.Equal(t, "CONFLICT", code, "only while printing")
+
+	_, code = env.adminOrder(t, "/order.reviewSlip", map[string]any{"id": id, "approved": true})
+	require.Empty(t, code)
+
+	_, code = tick("f9:0", true)
+	assert.Equal(t, "INVALID_REQUEST", code)
+
+	got, code := tick("f1:0", true)
+	require.Empty(t, code)
+	got, code = tick("f1:0", true)
+	require.Empty(t, code)
+	assert.Equal(t, []string{"f1:0"}, got.Printed)
+	got, code = tick("f1:0", false)
+	require.Empty(t, code)
+	assert.Empty(t, got.Printed)
+}

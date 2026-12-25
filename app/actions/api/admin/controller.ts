@@ -40,6 +40,25 @@ export default createController(routes.adminApi, {
       )
     },
 
+    async undo(context) {
+      let body = await readJson(context.request)
+      let eventAt = body?.eventAt
+      if (typeof eventAt !== 'string') return failure('ต้องระบุเหตุการณ์ที่จะย้อน', 400)
+      return respond(() => backend.undo(context.params.orderId, eventAt, context.request.signal))
+    },
+
+    async printed(context) {
+      let body = await readJson(context.request)
+      let job = body?.job
+      let printed = body?.printed
+      if (typeof job !== 'string' || typeof printed !== 'boolean') {
+        return failure('ไม่พบรายการพิมพ์นี้', 400)
+      }
+      return respond(() =>
+        backend.markPrinted(context.params.orderId, job, printed, context.request.signal),
+      )
+    },
+
     file(context) {
       return respond(async () => {
         let res = await backend.streamFile(

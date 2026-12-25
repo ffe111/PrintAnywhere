@@ -4,88 +4,113 @@ import { routes } from '../../../routes.ts'
 import {
   describeJob,
   describeReceive,
+  jobKey,
   nextStatus,
   RECEIVE_LABELS,
   type Order,
-  type OrderEvent,
-  type OrderStatus,
 } from '../../../shared/order.ts'
-import { formatBaht, RATE_LABELS, sheetCount } from '../../../shared/pricing.ts'
+import { formatBaht, sheetCount } from '../../../shared/pricing.ts'
 import { ApiError, callApi } from '../../public/api.ts'
-import { CopyButton } from '../../public/copy-button.tsx'
+import { NightMate } from '../../public/night-mate.tsx'
+import { RollingNumber } from '../../public/rolling-number.tsx'
+import { playKnock, playStamp, playTick } from '../../public/sound.ts'
+import { AdminHeader } from './admin-header.tsx'
+import { acceptsShortcut, HoldButton } from './hold-button.tsx'
+import { OrderHistory } from './order-history.tsx'
+import {
+  isLate,
+  mostLate,
+  nextToDo,
+  ordersIn,
+  STAGE_LABELS,
+  stageOf,
+  waitedMinutes,
+  WORK_STAGES,
+  type Stage,
+} from './queue.ts'
+import {
+  CustomerPanel,
+  HandoverPanel,
+  PrintPanel,
+  SlipPanel,
+  type SlipVerdict,
+} from './work-panels.tsx'
 
 const POLL_MS = 3000
-const TOAST_MS = 8000
-
-const STATUS_LABELS: Record<Exclude<OrderStatus, 'awaiting_payment'>, string> = {
-  slip_review: 'รอตรวจสลิป',
-  slip_rejected: 'รอสลิปใหม่',
-  printing: 'กำลังปริ้น',
-  ready: 'ปริ้นเสร็จ',
-  delivering: 'กำลังจัดส่ง',
-  done: 'เสร็จสิ้น',
-}
-
-const FILTERS: { id: string; label: string; statuses: OrderStatus[] }[] = [
-  { id: 'slip', label: 'ตรวจสลิป', statuses: ['slip_review', 'slip_rejected'] },
-  { id: 'printing', label: 'ปริ้น', statuses: ['printing'] },
-  { id: 'handover', label: 'รับ/ส่ง', statuses: ['ready', 'delivering'] },
-  { id: 'done', label: 'เสร็จ', statuses: ['done'] },
-  {
-    id: 'all',
-    label: 'ทั้งหมด',
-    statuses: ['slip_review', 'slip_rejected', 'printing', 'ready', 'delivering', 'done'],
-  },
-]
-
-const REJECT_REASONS = ['ยอดเงินไม่ตรง', 'ภาพสลิปไม่ชัด', 'บัญชีปลายทางไม่ถูกต้อง', 'สลิปซ้ำ']
+const TOAST_MS = 7000
+const VERDICT_MS = 430
+const DAY_MS = 24 * 60 * 60 * 1000
 
 interface Toast {
-  key: number
   text: string
-  orderId?: string
   error?: boolean
+  undo?: { orderId: string; eventAt: string }
 }
 
 export const OrderDesk = clientEntry(
   import.meta.url,
-  function OrderDesk(handle: Handle<{ initialOrders: Order[]; initialOrderId: string | null }>) {
+  function OrderDesk(
+    handle: Handle<{
+      initialOrders: Order[]
+      initialOrderId: string | null
+      now: number
+      dark: boolean
+    }>,
+  ) {
     let orders = handle.props.initialOrders
-    let selectedId = handle.props.initialOrderId
-    let filterId = 'all'
+    // เริ่มจากเวลาของเซิร์ฟเวอร์ เพื่อให้ผลตรงกับ HTML ที่ส่งมา
+    let now = handle.props.now
+    let selectedId = handle.props.initialOrderId ?? nextToDo(orders, now)?.id ?? null
+    /** บนมือถือแสดงทีละหน้า: คิวหรืองาน */
+    let opened = handle.props.initialOrderId !== null
+    let view: 'one' | 'board' = 'one'
     let search = ''
     let busy = false
     let offline = false
-    let toasts: Toast[] = []
-    let toastKey = 0
-    let audio: AudioContext | null = null
-    let rejectDialog: HTMLDialogElement
+    let rejecting = false
+    let verdict: SlipVerdict | null = null
+    let toast: Toast | null = null
+    let toastTimer = 0
+    let knock: Order | null = null
+    let knockTimer = 0
+    let history: HTMLDialogElement
     // เพิ่มทุกครั้งที่แอดมินสั่งงาน เพื่อทิ้งผล poll ที่เริ่มก่อนหน้านั้น
     let revision = 0
-    let timer: ReturnType<typeof setInterval> | null = null
+    let savingTicks = 0
+    let timer: ReturnType<typeof setInterval> | undefined
 
-    function handleUnauthorized() {
-      if (timer) {
-        clearInterval(timer)
-        timer = null
-      }
+    /** เซสชันหมดอายุ พาไปล็อกอินใหม่ คืน true ถ้าใช่ */
+    function leftForLogin(error: unknown): boolean {
+      if (!(error instanceof ApiError) || error.status !== 401) return false
+      clearInterval(timer)
       window.location.assign(routes.admin.login.href())
+      return true
     }
 
     handle.queueTask(() => {
       let polling = false
+      // ไม่หยุดตอนแท็บถูกซ่อน พนักงานสลับไปแอปอื่นแล้วยังต้องได้ยินเมื่องานเข้า
       timer = setInterval(async () => {
-        if (polling || busy) return
+        if (polling || busy || savingTicks > 0) return
         polling = true
         await refresh()
         polling = false
       }, POLL_MS)
-      handle.signal.addEventListener('abort', () => {
-        if (timer) {
-          clearInterval(timer)
-          timer = null
-        }
-      })
+      handle.signal.addEventListener('abort', () => clearInterval(timer))
+
+      window.addEventListener(
+        'keydown',
+        (event) => {
+          if (event.repeat || view === 'board' || !acceptsShortcut(event)) return
+          if (event.key === '1') {
+            document.querySelector<HTMLButtonElement>('.action:not(.hold)')?.click()
+          }
+          if (event.key === '2') {
+            document.querySelector<HTMLButtonElement>('.reject-toggle')?.click()
+          }
+        },
+        { signal: handle.signal },
+      )
     })
 
     async function refresh() {
@@ -96,69 +121,65 @@ export const OrderDesk = clientEntry(
         })
         offline = false
         if (startedAt === revision) {
-          announceNewSlips(latest)
+          let arrived = latest.find(
+            (order) =>
+              order.status === 'slip_review' &&
+              orders.find((known) => known.id === order.id)?.status !== 'slip_review',
+          )
           orders = latest
+          now = Date.now()
+          if (arrived) announce(arrived)
+          if (!selectedId) selectedId = nextToDo(orders, now)?.id ?? null
         }
       } catch (error) {
-        if (handle.signal.aborted) return
-        if (error instanceof ApiError && error.status === 401) {
-          handleUnauthorized()
-          return
-        }
-        if (startedAt === revision) offline = true
+        if (handle.signal.aborted || leftForLogin(error)) return
+        offline = true
       }
       if (!handle.signal.aborted) handle.update()
     }
 
-    function announceNewSlips(latest: Order[]) {
-      for (let order of latest) {
-        let previous = orders.find((candidate) => candidate.id === order.id)
-        if (order.status !== 'slip_review' || previous?.status === 'slip_review') continue
-        let what = previous ? 'แนบสลิปใหม่' : 'สั่งพิมพ์งานใหม่'
-        notify({
-          text: `${order.customer.name} ${what} ${formatBaht(order.quote.total)} บาท`,
-          orderId: order.id,
-        })
-        chime()
-      }
+    function announce(order: Order) {
+      knock = order
+      playKnock()
+      clearTimeout(knockTimer)
+      knockTimer = window.setTimeout(() => {
+        knock = null
+        handle.update()
+      }, TOAST_MS)
     }
 
-    function notify(toast: Omit<Toast, 'key'>) {
-      let key = ++toastKey
-      toasts = [...toasts, { ...toast, key }]
-      setTimeout(() => dismiss(key), TOAST_MS)
-    }
-
-    function dismiss(key: number) {
-      toasts = toasts.filter((toast) => toast.key !== key)
-      if (!handle.signal.aborted) handle.update()
-    }
-
-    function chime() {
-      if (!audio) return
-      for (let [index, frequency] of [880, 1175].entries()) {
-        let start = audio.currentTime + index * 0.16
-        let tone = audio.createOscillator()
-        let volume = audio.createGain()
-        tone.frequency.value = frequency
-        volume.gain.setValueAtTime(0.25, start)
-        volume.gain.exponentialRampToValueAtTime(0.001, start + 0.35)
-        tone.connect(volume).connect(audio.destination)
-        tone.start(start)
-        tone.stop(start + 0.35)
-      }
+    function show(next: Toast) {
+      toast = next
+      clearTimeout(toastTimer)
+      toastTimer = window.setTimeout(() => {
+        toast = null
+        handle.update()
+      }, TOAST_MS)
     }
 
     function select(id: string | null) {
       selectedId = id
+      rejecting = false
       let url = new URL(window.location.href)
       if (id) url.searchParams.set('order', id)
       else url.searchParams.delete('order')
       window.history.replaceState(window.history.state, '', url)
+    }
+
+    function open(id: string) {
+      select(id)
+      opened = true
+      view = 'one'
       handle.update()
     }
 
-    async function run(work: () => Promise<unknown>) {
+    function replace(updated: Order) {
+      orders = orders.map((order) => (order.id === updated.id ? updated : order))
+      now = Date.now()
+    }
+
+    /** กันกดซ้ำ และแสดงข้อผิดพลาดที่เดียวกันทุกการกระทำ */
+    async function run(work: () => Promise<void>) {
       if (busy) return
       busy = true
       revision++
@@ -166,123 +187,400 @@ export const OrderDesk = clientEntry(
       try {
         await work()
       } catch (error) {
-        if (handle.signal.aborted) return
-        if (error instanceof ApiError && error.status === 401) {
-          busy = false
-          handleUnauthorized()
-          return
-        }
-        notify({ text: (error as Error).message, error: true })
+        if (leftForLogin(error)) return
+        show({ text: (error as Error).message, error: true })
       }
       revision++
+      verdict = null
       busy = false
-      if (!handle.signal.aborted) await refresh()
+      await refresh()
     }
 
-    async function change(href: string, body: unknown) {
-      let updated = await callApi<Order>(href, { method: 'POST', body, signal: handle.signal })
-      orders = orders.map((order) => (order.id === updated.id ? updated : order))
+    /** ทำงานหนึ่งขั้นให้เสร็จ แล้วไปงานถัดไป */
+    function finish(order: Order, href: string, body: unknown, message: string, result?: SlipVerdict) {
+      return run(async () => {
+        let stage = stageOf(order)
+        if (result === 'approved') playStamp()
+        verdict = result ?? null
+        handle.update()
+        let pause =
+          result && !matchMedia('(prefers-reduced-motion: reduce)').matches ? VERDICT_MS : 0
+        let [updated] = await Promise.all([
+          callApi<Order>(href, { method: 'POST', body }),
+          new Promise((resolve) => setTimeout(resolve, pause)),
+        ])
+        replace(updated)
+        select(nextToDo(orders, now, stage)?.id ?? null)
+        if (!selectedId) opened = false
+        show({
+          text: `${order.customer.name}: ${message}`,
+          undo: { orderId: order.id, eventAt: updated.events.at(-1)!.at },
+        })
+      })
+    }
+
+    function undo({ orderId, eventAt }: { orderId: string; eventAt: string }) {
+      return run(async () => {
+        let href = routes.adminApi.undo.href({ orderId })
+        replace(await callApi<Order>(href, { method: 'POST', body: { eventAt } }))
+        toast = null
+        select(orderId)
+      })
+    }
+
+    function advance(order: Order, message: string) {
+      let href = routes.adminApi.advance.href({ orderId: order.id })
+      return finish(order, href, { from: order.status }, message)
+    }
+
+    function review(order: Order, reason?: string) {
+      let href = routes.adminApi.reviewSlip.href({ orderId: order.id })
+      return reason === undefined
+        ? finish(order, href, { approved: true }, 'สลิปผ่าน ส่งไปปริ้น', 'approved')
+        : finish(order, href, { approved: false, reason }, `สลิปไม่ผ่าน ${reason}`, 'rejected')
+    }
+
+    /** ขึ้นว่าติ๊กแล้วทันที และติ๊กรัวๆ ได้โดยไม่ต้องรอเซิร์ฟเวอร์ */
+    async function togglePrinted(order: Order, job: string, printed: boolean) {
+      if (printed) playTick()
+      let others = order.printed.filter((other) => other !== job)
+      replace({ ...order, printed: printed ? [...others, job] : others })
+      savingTicks++
+      revision++
+      handle.update()
+      try {
+        await callApi<Order>(routes.adminApi.printed.href({ orderId: order.id }), {
+          method: 'PUT',
+          body: { job, printed },
+        })
+      } catch (error) {
+        if (leftForLogin(error)) return
+        show({ text: (error as Error).message, error: true })
+      }
+      savingTicks--
+      revision++
+      if (savingTicks === 0) await refresh()
+    }
+
+    function renderMate() {
+      let late = mostLate(orders, now)
+      let next = nextToDo(orders, now)
+      let target = late ?? next
+      if (!target) {
+        return (
+          <div class="mate">
+            <NightMate mood="asleep" />
+            <p>
+              <b>งานหมดแล้ว พักได้</b>
+              มีงานเข้าเดี๋ยวเรียก
+            </p>
+          </div>
+        )
+      }
+      let count = WORK_STAGES.flatMap((stage) => ordersIn(stage, orders, now)).filter(
+        (order) => order.status !== 'delivering',
+      ).length
+      return (
+        <button type="button" class="mate" mix={on('click', () => open(target.id))}>
+          <NightMate mood={late ? 'worried' : 'awake'} />
+          <span>
+            <b>
+              {late
+                ? `${late.customer.name} รอ ${waitedMinutes(late, now)} นาทีแล้ว`
+                : `เหลืออีก ${count} งาน`}
+            </b>
+            {late ? 'กดเพื่อทำงานนี้ก่อน' : `ต่อไป ${STAGE_LABELS[stageOf(target)]} ${target.customer.name}`}
+          </span>
+        </button>
+      )
+    }
+
+    function renderRow(order: Order) {
+      return (
+        <li key={order.id}>
+          <button
+            type="button"
+            class="order-row"
+            aria-current={order.id === selectedId ? 'true' : undefined}
+            mix={on('click', () => open(order.id))}
+          >
+            <strong>{order.customer.name}</strong>
+            <span class={isLate(order, now) ? 'wait late' : 'wait'}>{waitText(order, now)}</span>
+            <small>
+              {formatBaht(totalSheets(order))} แผ่น ·{' '}
+              {order.receive ? RECEIVE_LABELS[order.receive.method] : 'ยังไม่เลือกวิธีรับ'}
+            </small>
+            <small>{formatBaht(order.quote.total)} บาท</small>
+          </button>
+        </li>
+      )
+    }
+
+    function renderGroup(stage: Stage) {
+      let group = ordersIn(stage, orders, now)
+      return (
+        <section key={stage}>
+          <h2>
+            {STAGE_LABELS[stage]} <span>{group.length}</span>
+          </h2>
+          {group.length > 0 ? <ul>{group.map(renderRow)}</ul> : <p class="empty">ไม่มีงานค้าง</p>}
+        </section>
+      )
+    }
+
+    function renderQueue() {
+      let term = search.trim().toLowerCase()
+      let found = orders.filter(({ id, customer }) =>
+        [id, customer.name, customer.phone, customer.phone.replaceAll('-', '')].some((value) =>
+          value.toLowerCase().includes(term),
+        ),
+      )
+      let done = ordersIn('done', orders, now)
+      return (
+        <nav class="queue" aria-label="คิวงาน">
+          {renderMate()}
+          <input
+            type="search"
+            aria-label="ค้นหาออเดอร์"
+            placeholder="ค้นหาชื่อ เบอร์โทร หรือเลขออเดอร์"
+            mix={on('input', (event) => {
+              search = event.currentTarget.value
+              handle.update()
+            })}
+          />
+          {term ? (
+            <section key="found">
+              <h2>
+                ผลค้นหา <span>{found.length}</span>
+              </h2>
+              {found.length > 0 ? <ul>{found.map(renderRow)}</ul> : <p class="empty">ไม่พบออเดอร์นี้</p>}
+            </section>
+          ) : (
+            <>
+              {WORK_STAGES.map(renderGroup)}
+              {renderGroup('customer')}
+              <details key="done">
+                <summary>
+                  {STAGE_LABELS.done} {done.length}
+                </summary>
+                <ul>{done.map(renderRow)}</ul>
+              </details>
+            </>
+          )}
+        </nav>
+      )
     }
 
     function renderActions(order: Order) {
-      let orderId = order.id
       if (order.status === 'slip_review') {
         return (
           <>
-            <p>
-              ยอดที่ต้องได้รับ <strong>{formatBaht(order.quote.total)} บาท</strong>
-            </p>
             <button
               type="button"
-              class="button"
+              class="button reject-toggle"
+              aria-expanded={rejecting ? 'true' : 'false'}
               disabled={busy}
-              mix={on('click', () => rejectDialog.showModal())}
+              mix={on('click', () => {
+                rejecting = !rejecting
+                handle.update()
+              })}
             >
-              สลิปไม่ผ่าน
+              {rejecting ? 'ยกเลิก' : 'ไม่ผ่าน'} <kbd>2</kbd>
             </button>
-            <button
-              type="button"
-              class="button primary"
+            <HoldButton
+              key={order.id}
+              label="กดค้าง ถ้ายอดตรง"
+              shortcut="1"
               disabled={busy}
-              mix={on('click', () =>
-                run(() => change(routes.adminApi.reviewSlip.href({ orderId }), { approved: true })),
-              )}
-            >
-              สลิปถูกต้อง เริ่มปริ้น
-            </button>
+              onHold={() => void review(order)}
+            />
           </>
         )
       }
-      if (order.status === 'slip_rejected') {
-        return <p>รอลูกค้าแนบสลิปใหม่</p>
-      }
-      if (order.status === 'ready' && !order.receive) {
-        return <p>ลูกค้ายังไม่เลือกวิธีรับ โทรถามหรือส่งลิงก์ติดตามให้ลูกค้าเลือก</p>
-      }
-      if (!nextStatus(order)) return <p>ออเดอร์นี้เสร็จสิ้นแล้ว</p>
+      if (!nextStatus(order)) return null
 
-      let rider = receiveLabel(order)
-      let [hint, label] =
+      let jobs = order.files.flatMap((file) => file.jobs.map((_, index) => jobKey(file.id, index)))
+      let left = jobs.filter((job) => !order.printed.includes(job)).length
+      let rider = order.receive ? RECEIVE_LABELS[order.receive.method] : ''
+      let [label, message] =
         order.status === 'printing'
-          ? ['ปริ้นงานตามใบงาน แล้วกดเมื่อเสร็จ', 'ปริ้นเสร็จแล้ว']
+          ? ['ปริ้นครบแล้ว', 'ปริ้นเสร็จ รอส่งมอบ']
           : order.status === 'delivering'
-            ? [`${rider} กำลังไปส่ง`, 'ส่งถึงลูกค้าแล้ว']
+            ? ['ส่งถึงแล้ว', 'ส่งถึงลูกค้าแล้ว']
             : order.receive?.method === 'pickup'
-              ? ['รอลูกค้ามารับที่ร้าน', 'ลูกค้ารับแล้ว']
+              ? ['ลูกค้ารับแล้ว', 'ลูกค้ารับงานแล้ว']
               : order.receive?.booking === 'customer'
-                ? [`รอ ${rider} ที่ลูกค้าเรียก มารับที่ร้าน`, 'ไรเดอร์รับงานแล้ว']
-              : [`เรียกรถในแอป ${rider} แล้วกดยืนยัน`, `เรียก ${rider} แล้ว`]
+                ? ['ไรเดอร์รับงานแล้ว', 'ไรเดอร์รับงานแล้ว']
+                : [`เรียก ${rider} แล้ว`, `เรียก ${rider} แล้ว`]
+      let blocked = order.status === 'printing' && left > 0
       return (
         <>
-          <p>{hint}</p>
+          {blocked && <p>เหลืออีก {left} รายการ</p>}
           <button
             type="button"
-            class="button primary"
-            disabled={busy}
-            mix={on('click', () =>
-              run(() => change(routes.adminApi.advance.href({ orderId }), { from: order.status })),
-            )}
+            class="action"
+            disabled={busy || blocked}
+            mix={on('click', () => void advance(order, message))}
           >
-            {label}
+            {label} <kbd>1</kbd>
           </button>
         </>
       )
     }
 
-    return () => {
-      let filter = FILTERS.find((candidate) => candidate.id === filterId)!
-      let term = search.trim().toLowerCase()
-      let visible = orders.filter(
-        (order) =>
-          filter.statuses.includes(order.status) &&
-          [order.id, order.customer.name, order.customer.phone, order.customer.phone.replaceAll('-', '')].some(
-            (value) => value.toLowerCase().includes(term),
-          ),
-      )
-      let selected = orders.find((order) => order.id === selectedId)
-      let waiting = orders.filter((order) => order.status === 'slip_review').length
-
+    function renderDesk(order: Order) {
+      let stage = stageOf(order)
+      let current = order.status === 'done' ? 3 : order.status === 'printing' ? 1 : nextStatus(order) || order.status === 'ready' ? 2 : 0
+      let actions = renderActions(order)
       return (
-        <>
-          <div class="desk-bar">
+        <main class="desk" key={order.id} aria-labelledby="desk-title">
+          <header>
             <button
               type="button"
-              class="sound"
-              aria-pressed={audio ? 'true' : 'false'}
-              mix={on('click', async () => {
-                if (audio) {
-                  await audio.close()
-                  audio = null
-                } else {
-                  audio = new AudioContext()
-                  chime()
-                }
+              class="link back"
+              mix={on('click', () => {
+                opened = false
                 handle.update()
               })}
             >
-              {audio ? 'เสียงแจ้งเตือน: เปิด' : 'เสียงแจ้งเตือน: ปิด'}
+              ← คิวงาน
             </button>
+            <h1 id="desk-title">{order.customer.name}</h1>
+            <span>{order.id}</span>
+            <a href={`tel:${order.customer.phone.replaceAll('-', '')}`}>{order.customer.phone}</a>
+            <span>{order.receive ? describeReceive(order.receive) : 'ยังไม่เลือกวิธีรับ'}</span>
+            <button type="button" class="link" mix={on('click', () => history.showModal())}>
+              ประวัติออเดอร์
+            </button>
+            <ol class="path" aria-label="ขั้นของงาน">
+              {['สลิป', 'ปริ้น', 'ส่งมอบ'].map((step, index) => (
+                <li
+                  key={step}
+                  data-state={index < current ? 'past' : index === current ? 'now' : undefined}
+                  aria-current={index === current ? 'step' : undefined}
+                >
+                  {step}
+                </li>
+              ))}
+            </ol>
+          </header>
+          <div class="desk-body">
+            {stage === 'slip' ? (
+              <SlipPanel
+                order={order}
+                verdict={verdict}
+                rejecting={rejecting}
+                onReject={(reason) => void review(order, reason)}
+              />
+            ) : stage === 'print' ? (
+              <PrintPanel
+                order={order}
+                onToggle={(job, printed) => void togglePrinted(order, job, printed)}
+              />
+            ) : stage === 'handover' && order.receive ? (
+              <HandoverPanel order={order} receive={order.receive} />
+            ) : stage === 'customer' ? (
+              <CustomerPanel order={order} />
+            ) : (
+              <p class="big-note">งานนี้เสร็จแล้ว</p>
+            )}
           </div>
+          {actions && <footer class="desk-actions">{actions}</footer>}
+        </main>
+      )
+    }
+
+    function renderBoard() {
+      return (
+        <main class="board" aria-label="กระดานงาน">
+          {WORK_STAGES.map((stage) => {
+            let group = ordersIn(stage, orders, now)
+            return (
+              <section key={stage}>
+                <h2>
+                  {STAGE_LABELS[stage]} <span>{group.length}</span>
+                </h2>
+                {group.length === 0 && <p class="empty">ไม่มีงานค้าง</p>}
+                {group.map((order) => (
+                  <article key={order.id} class={isLate(order, now) ? 'card late' : 'card'}>
+                    <header>
+                      <span>{order.id}</span>
+                      <span>{waitText(order, now)}</span>
+                    </header>
+                    <h3>{order.customer.name}</h3>
+                    <ul>
+                      {stage === 'print' ? (
+                        order.files.flatMap((file) =>
+                          file.jobs.map((job, index) => (
+                            <li
+                              key={jobKey(file.id, index)}
+                              data-printed={
+                                order.printed.includes(jobKey(file.id, index)) ? 'true' : undefined
+                              }
+                            >
+                              <b>{formatBaht(sheetCount(job))} แผ่น</b> {describeJob(job)}
+                            </li>
+                          )),
+                        )
+                      ) : stage === 'slip' ? (
+                        <li>
+                          ต้องได้รับ <b>{formatBaht(order.quote.total)} บาท</b>
+                        </li>
+                      ) : (
+                        <li>{order.receive && describeReceive(order.receive)}</li>
+                      )}
+                    </ul>
+                    <button type="button" class="button primary" mix={on('click', () => open(order.id))}>
+                      {stage === 'slip' ? 'ตรวจสลิป' : stage === 'print' ? 'เปิดใบงาน' : order.status === 'delivering' ? 'ดูการส่ง' : 'ส่งมอบ'}
+                    </button>
+                  </article>
+                ))}
+              </section>
+            )
+          })}
+        </main>
+      )
+    }
+
+    return () => {
+      let selected = orders.find((order) => order.id === selectedId)
+      let paid = orders.filter((order) => {
+        let approved = order.events.findLast((event) => event.type === 'slip_approved')
+        return (
+          approved &&
+          order.status !== 'slip_review' &&
+          order.status !== 'slip_rejected' &&
+          now - Date.parse(approved.at) < DAY_MS
+        )
+      })
+      let undoable = toast?.undo
+
+      return (
+        <>
+          <AdminHeader current="orders" dark={handle.props.dark}>
+            <div class="view-toggle" role="group" aria-label="มุมมอง">
+              {(['one', 'board'] as const).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={view === id ? 'true' : 'false'}
+                  mix={on('click', () => {
+                    view = id
+                    handle.update()
+                  })}
+                >
+                  {id === 'one' ? 'ทีละงาน' : 'กระดาน'}
+                </button>
+              ))}
+            </div>
+            <p class="takings">
+              24 ชม. ล่าสุด <b>{paid.length}</b> งาน{' '}
+              <b>
+                <RollingNumber value={paid.reduce((sum, order) => sum + order.quote.total, 0)} />
+              </b>{' '}
+              บาท
+            </p>
+          </AdminHeader>
 
           {offline && (
             <p class="offline" role="alert">
@@ -290,172 +588,74 @@ export const OrderDesk = clientEntry(
             </p>
           )}
 
-          <main class={selected ? 'desk has-selection' : 'desk'}>
-            <section class="inbox" aria-label="รายการออเดอร์">
-              <div class="inbox-head">
-                <h1>
-                  ออเดอร์ {waiting > 0 && <span class="waiting">รอตรวจ {waiting}</span>}
-                </h1>
-                <input
-                  type="search"
-                  aria-label="ค้นหาออเดอร์"
-                  placeholder="ค้นหาชื่อ เบอร์โทร หรือเลขออเดอร์"
-                  mix={on('input', (event) => {
-                    search = event.currentTarget.value
-                    handle.update()
-                  })}
-                />
-                <div class="filters" role="group" aria-label="กรองตามสถานะ">
-                  {FILTERS.map(({ id, label, statuses }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={id === filterId ? 'true' : 'false'}
-                      mix={on('click', () => {
-                        filterId = id
-                        handle.update()
-                      })}
-                    >
-                      {label}{' '}
-                      <small>{orders.filter((order) => statuses.includes(order.status)).length}</small>
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {visible.length === 0 ? (
-                <p class="empty">ไม่มีออเดอร์ที่ตรงกับตัวกรองนี้</p>
+          {view === 'board' ? (
+            renderBoard()
+          ) : (
+            <div class={opened && selected ? 'work opened' : 'work'}>
+              {renderQueue()}
+              {selected ? (
+                renderDesk(selected)
               ) : (
-                <ul>
-                  {visible.map((order) => (
-                    <li key={order.id}>
-                      <button
-                        type="button"
-                        class="order-row"
-                        aria-current={order.id === selectedId ? 'true' : undefined}
-                        mix={on('click', () => select(order.id))}
-                      >
-                        <span class="row-top">
-                          <strong>{order.customer.name}</strong>
-                          <time dateTime={order.createdAt}>{formatTime(order.createdAt)}</time>
-                        </span>
-                        <span class="row-detail">
-                          {order.id} · {totalSheets(order)} แผ่น ·{' '}
-                          {order.receive ? describeReceive(order.receive) : <b>ยังไม่เลือกวิธีรับ</b>}
-                        </span>
-                        <span class="row-bottom">
-                          <span class="status" data-status={order.status}>
-                            {statusLabel(order)}
-                          </span>
-                          <span>{formatBaht(order.quote.total)} บาท</span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <main class="quiet">
+                  <NightMate mood="asleep" />
+                  <p class="sfx" aria-hidden="true">
+                    เงียบ...
+                  </p>
+                  <p>ไม่มีงานค้างแล้ว งานใหม่เข้าเมื่อไรจะเคาะเรียก</p>
+                </main>
               )}
-            </section>
-
-            {selected ? (
-              <>
-                <section class="thread" aria-label={`ออเดอร์ ${selected.id}`} key={selected.id}>
-                  <header>
-                    <button
-                      type="button"
-                      class="back"
-                      mix={on('click', () => select(null))}
-                    >
-                      ← รายการ
-                    </button>
-                    <div>
-                      <h2>{selected.customer.name}</h2>
-                      <span>{selected.id}</span>
-                    </div>
-                    <span class="status" data-status={selected.status}>
-                      {statusLabel(selected)}
-                    </span>
-                  </header>
-                  <ol class="messages">
-                    {selected.events.map((event, index) => (
-                      <Message
-                        key={index}
-                        order={selected}
-                        event={event}
-                        index={index}
-                        onSlipError={() => {
-                          void refresh()
-                        }}
-                      />
-                    ))}
-                  </ol>
-                  <div class="actions">{renderActions(selected)}</div>
-                </section>
-                <JobTicket key={`ticket-${selected.id}`} order={selected} />
-              </>
-            ) : (
-              <p class="nothing-selected">เลือกออเดอร์จากรายการเพื่อดูไฟล์และตรวจสลิป</p>
-            )}
-          </main>
+            </div>
+          )}
 
           <dialog
-            class="reject"
-            aria-labelledby="reject-title"
+            class="history"
+            aria-labelledby="history-title"
             mix={ref((node) => {
-              rejectDialog = node as HTMLDialogElement
+              history = node as HTMLDialogElement
             })}
           >
-            <form
-              method="dialog"
-              mix={on('submit', (event) => {
-                event.preventDefault()
-                let form = event.currentTarget
-                let data = new FormData(form)
-                let detail = String(data.get('detail')).trim()
-                let reason = `${data.get('reason')}${detail && ` (${detail})`}`
-                rejectDialog.close()
-                form.reset()
-                if (!selectedId) return
-                let href = routes.adminApi.reviewSlip.href({ orderId: selectedId })
-                run(() => change(href, { approved: false, reason }))
-              })}
-            >
-              <h2 id="reject-title">สลิปไม่ผ่านเพราะอะไร</h2>
-              <p>ลูกค้าจะเห็นเหตุผลนี้ และแนบสลิปใหม่ได้</p>
-              {REJECT_REASONS.map((reason, index) => (
-                <label key={reason} class="radio">
-                  <input type="radio" name="reason" value={reason} defaultChecked={index === 0} />
-                  {reason}
-                </label>
-              ))}
-              <label>
-                รายละเอียดเพิ่มเติม (ไม่บังคับ)
-                <input type="text" name="detail" maxLength={200} autoComplete="off" />
-              </label>
-              <div class="dialog-buttons">
-                <button type="button" class="button" mix={on('click', () => rejectDialog.close())}>
-                  กลับ
-                </button>
-                <button type="submit" class="button danger">
-                  แจ้งสลิปไม่ผ่าน
-                </button>
-              </div>
-            </form>
+            <header>
+              <h2 id="history-title">ประวัติ {selected?.id}</h2>
+              <button type="button" class="button" mix={on('click', () => history.close())}>
+                ปิด
+              </button>
+            </header>
+            {selected && <OrderHistory order={selected} />}
           </dialog>
 
-          <div class="toasts" role="status">
-            {toasts.map((toast) => (
-              <div key={toast.key} class={toast.error ? 'toast error' : 'toast'}>
-                <span>{toast.text}</span>
+          <div role="status">
+            {knock && (
+              <div class="knock" key={`${knock.id}-${knock.events.length}`}>
+                <span class="sfx" aria-hidden="true">
+                  ก๊อกๆ!
+                </span>
+                <p>
+                  <b>{knock.customer.name} แนบสลิปแล้ว</b>
+                  {formatBaht(knock.quote.total)} บาท · {formatBaht(totalSheets(knock))} แผ่น
+                </p>
                 <button
                   type="button"
+                  class="button"
                   mix={on('click', () => {
-                    if (toast.orderId) select(toast.orderId)
-                    dismiss(toast.key)
+                    let id = knock!.id
+                    knock = null
+                    open(id)
                   })}
                 >
-                  {toast.orderId ? 'เปิดดู' : 'ปิด'}
+                  เปิดดู
                 </button>
               </div>
-            ))}
+            )}
+            {toast && (
+              <div class={toast.error ? 'toast error' : 'toast'}>
+                <span>{toast.text}</span>
+                {undoable && (
+                  <button type="button" disabled={busy} mix={on('click', () => void undo(undoable))}>
+                    ย้อนกลับ
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </>
       )
@@ -463,237 +663,13 @@ export const OrderDesk = clientEntry(
   },
 )
 
-// ข้อความที่เพิ่มเข้ามาเลื่อนไทม์ไลน์ไปล่างสุดเสมอ
-const scrollToLatest = ref((node) => {
-  let list = node.parentElement!
-  list.scrollTop = list.scrollHeight
-})
-
-function Message(
-  handle: Handle<{ order: Order; event: OrderEvent; index: number; onSlipError: () => void }>,
-) {
-  return () => {
-    let { order, event, index, onSlipError } = handle.props
-    let time = <time dateTime={event.at}>{formatTime(event.at)}</time>
-
-    if (event.type === 'ordered') {
-      return (
-        <li class="message customer" mix={scrollToLatest}>
-          <div class="bubble">
-            <p>สั่งพิมพ์ {order.files.length} ไฟล์</p>
-            {order.files.map((file) => {
-              let href = routes.adminApi.file.href({ orderId: order.id, fileId: file.id })
-              return (
-                <div class="file" key={file.id}>
-                  <strong>{file.name}</strong>
-                  <span>{file.pages} หน้า</span>
-                  <span class="file-links">
-                    <a href={href} target="_blank" rel="noreferrer">
-                      เปิดดู
-                    </a>
-                    <a href={`${href}?download`} download={file.name}>
-                      ดาวน์โหลด
-                    </a>
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-          {time}
-        </li>
-      )
-    }
-
-    if (event.type === 'receive_chosen') {
-      return (
-        <li class="message customer" mix={scrollToLatest}>
-          <div class="bubble">
-            <p>เลือกวิธีรับ: {event.note}</p>
-          </div>
-          {time}
-        </li>
-      )
-    }
-
-    if (event.type === 'slip_uploaded') {
-      // หลังบ้านเก็บเฉพาะสลิปล่าสุด จึงแสดงภาพเฉพาะครั้งล่าสุด
-      let isLatest = order.events.findLastIndex((other) => other.type === 'slip_uploaded') === index
-      let href = `${routes.adminApi.slip.href({ orderId: order.id })}?at=${encodeURIComponent(event.at)}`
-      return (
-        <li class="message customer" mix={scrollToLatest}>
-          <div class="bubble">
-            <p>{isLatest ? 'แนบสลิปโอนเงิน' : 'แนบสลิปโอนเงิน (ถูกแทนที่แล้ว)'}</p>
-            {isLatest && (
-              <a href={href} target="_blank" rel="noreferrer">
-                <img
-                  class="slip"
-                  src={href}
-                  alt="สลิปโอนเงิน กดเพื่อดูภาพเต็ม"
-                  width={210}
-                  height={266}
-                  mix={on('error', () => {
-                    onSlipError()
-                  })}
-                />
-              </a>
-            )}
-          </div>
-          {time}
-        </li>
-      )
-    }
-
-    let text = {
-      slip_approved: 'สลิปถูกต้อง เริ่มปริ้นงาน',
-      slip_rejected: `สลิปไม่ผ่าน: ${event.note}`,
-      printed: 'ปริ้นเสร็จแล้ว',
-      rider_called: `เรียก ${receiveLabel(order)} แล้ว`,
-      completed:
-        order.receive?.method === 'pickup'
-          ? 'ลูกค้ารับงานแล้ว'
-          : order.receive?.booking === 'customer'
-            ? 'ไรเดอร์รับงานแล้ว'
-            : 'ส่งถึงลูกค้าแล้ว',
-    }[event.type]
-    return (
-      <li class="message shop" mix={scrollToLatest}>
-        <div class="bubble">
-          <p>{text}</p>
-        </div>
-        {time}
-      </li>
-    )
-  }
-}
-
-function JobTicket(handle: Handle<{ order: Order }>) {
-  return () => {
-    let { order } = handle.props
-    let { receive } = order
-    return (
-      <aside class="ticket" aria-label="ใบงาน">
-        <section>
-          <h3>ใบงาน</h3>
-          {order.files.map((file) => (
-            <div class="ticket-file" key={file.id}>
-              <strong>{file.name}</strong>
-              <ul>
-                {file.jobs.map((job) => (
-                  <li key={job.pageRange}>
-                    <span>
-                      หน้า {job.pageRange} · {describeJob(job)}
-                    </span>
-                    <b>{sheetCount(job)} แผ่น</b>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </section>
-
-        <section>
-          <h3>ราคา</h3>
-          <table>
-            <tbody>
-              {order.quote.lines.map((line) => (
-                <tr key={line.rate}>
-                  <th scope="row">
-                    {RATE_LABELS[line.rate]}
-                    <small>
-                      {line.sheets} x {formatBaht(line.unitPrice)}
-                    </small>
-                  </th>
-                  <td>{formatBaht(line.amount)}</td>
-                </tr>
-              ))}
-              {order.quote.minimumTopUp > 0 && (
-                <tr>
-                  <th scope="row">ปรับเป็นขั้นต่ำช่วง 21:00-7:00</th>
-                  <td>{formatBaht(order.quote.minimumTopUp)}</td>
-                </tr>
-              )}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th scope="row">ค่าปริ้นรวม</th>
-                <td>{formatBaht(order.quote.total)} บาท</td>
-              </tr>
-            </tfoot>
-          </table>
-        </section>
-
-        <section>
-          <h3>{receive ? describeReceive(receive) : 'ยังไม่เลือกวิธีรับ'}</h3>
-          <dl>
-            <dt>ผู้สั่ง</dt>
-            <dd>{order.customer.name}</dd>
-            <dt>โทร</dt>
-            <dd>
-              {order.customer.phone} <CopyButton text={order.customer.phone} label="เบอร์โทร" />
-            </dd>
-            <dt>ลิงก์ลูกค้า</dt>
-            <dd>
-              <CopyButton
-                text={() => new URL(routes.order.href({ token: order.token }), location.href).href}
-                label="ลิงก์ติดตามออเดอร์"
-              />
-            </dd>
-            {receive && receive.method !== 'pickup' && receive.booking === 'shop' && (
-              <>
-                <dt>ผู้รับ</dt>
-                <dd>
-                  {receive.name} <CopyButton text={receive.name} label="ชื่อผู้รับ" />
-                </dd>
-                <dt>โทรผู้รับ</dt>
-                <dd>
-                  {receive.phone} <CopyButton text={receive.phone} label="เบอร์โทรผู้รับ" />
-                </dd>
-                <dt>ที่อยู่</dt>
-                <dd class="multiline">
-                  {receive.address} <CopyButton text={receive.address} label="ที่อยู่" />
-                </dd>
-                {receive.riderNote && (
-                  <>
-                    <dt>ถึงไรเดอร์</dt>
-                    <dd class="multiline">
-                      <mark>{receive.riderNote}</mark>{' '}
-                      <CopyButton text={receive.riderNote} label="หมายเหตุถึงไรเดอร์" />
-                    </dd>
-                  </>
-                )}
-              </>
-            )}
-          </dl>
-          {receive && receive.method !== 'pickup' && (
-            <p class="fee-note">
-              {receive.booking === 'shop'
-                ? `ค่าส่งแยกในแอป ${receiveLabel(order)}`
-                : `ลูกค้าเรียก ${receiveLabel(order)} มารับที่ร้านเอง ไรเดอร์จะแจ้งเลข ${order.id}`}
-            </p>
-          )}
-        </section>
-      </aside>
-    )
-  }
-}
-
-function statusLabel({ status }: Order): string {
-  // ออเดอร์ที่ยังไม่จ่ายไม่ถูกส่งมาหน้านี้
-  return status === 'awaiting_payment' ? '' : STATUS_LABELS[status]
-}
-
-function receiveLabel(order: Order): string {
-  return order.receive ? RECEIVE_LABELS[order.receive.method] : ''
+function waitText(order: Order, now: number): string {
+  if (order.status === 'delivering') return 'กำลังส่ง'
+  if (order.status === 'slip_rejected') return 'รอสลิปใหม่'
+  if (order.status === 'done') return 'เสร็จแล้ว'
+  return `รอ ${waitedMinutes(order, now)} นาที`
 }
 
 function totalSheets(order: Order): number {
   return order.files.flatMap((file) => file.jobs).reduce((sum, job) => sum + sheetCount(job), 0)
-}
-
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Bangkok',
-  })
 }

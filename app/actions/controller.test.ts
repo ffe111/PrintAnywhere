@@ -25,7 +25,11 @@ const SAMPLE_ORDER: Order = {
     },
   ],
   quote: { lines: [{ rate: 'a4-bw-single', sheets: 1, unitPrice: 5, amount: 5 }], minimumTopUp: 0, total: 5 },
-  events: [{ at: '2026-12-25T05:00:00.000Z', type: 'ordered' }],
+  events: [
+    { at: '2026-12-25T05:00:00.000Z', type: 'ordered' },
+    { at: '2026-12-25T05:01:00.000Z', type: 'slip_uploaded' },
+  ],
+  printed: [],
 }
 
 afterEach(() => {

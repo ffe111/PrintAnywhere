@@ -2,6 +2,7 @@ import type { Handle } from 'remix/component'
 
 import { routes } from '../routes.ts'
 import { SHOP } from '../shared/shop.ts'
+import { SoundToggle } from './public/sound-toggle.tsx'
 
 export function SiteHeader(handle: Handle<{ showRates?: boolean }>) {
   return () => (
@@ -13,14 +14,15 @@ export function SiteHeader(handle: Handle<{ showRates?: boolean }>) {
           <small>{SHOP.address} · เปิด 24 ชม.</small>
         </span>
       </a>
-      {handle.props.showRates && (
-        <a class="rates-link" href="#rates">
-          ดูเรทราคา
-        </a>
-      )}
-      <a class="call" href={telHref(SHOP.phones[0])}>
-        โทร
-      </a>
+      <nav aria-label="เมนู">
+        <SoundToggle />
+        {handle.props.showRates && (
+          <a class="rates-link" href="#rates">
+            เรทราคา
+          </a>
+        )}
+        <a href={telHref(SHOP.phones[0])}>โทร</a>
+      </nav>
     </header>
   )
 }

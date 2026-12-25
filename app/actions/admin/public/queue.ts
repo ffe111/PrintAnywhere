@@ -1,0 +1,86 @@
+// กติกาจัดคิวงานหลังบ้าน: งานไหนอยู่กลุ่มไหน รอมานานเท่าไร และงานไหนควรทำก่อน
+
+import type { Order, OrderEvent, OrderStatus } from '../../../shared/order.ts'
+
+export type Stage = 'slip' | 'print' | 'handover' | 'customer' | 'done'
+
+/** กลุ่มที่ร้านต้องลงมือทำ เรียงตามลำดับที่ควรทำ */
+export const WORK_STAGES = ['slip', 'print', 'handover'] as const
+
+export const STAGE_LABELS: Record<Stage, string> = {
+  slip: 'ตรวจสลิป',
+  print: 'ต้องปริ้น',
+  handover: 'ส่งมอบ',
+  customer: 'รอลูกค้า',
+  done: 'เสร็จแล้ว',
+}
+
+/** รอเกินกี่นาทีจึงเตือนเป็นสีแดง */
+const LATE_AFTER: Partial<Record<Stage, number>> = { slip: 10, print: 30, handover: 30 }
+
+export function stageOf(order: Order): Stage {
+  switch (order.status) {
+    case 'slip_review':
+      return 'slip'
+    case 'printing':
+      return 'print'
+    case 'ready':
+      return order.receive ? 'handover' : 'customer'
+    case 'delivering':
+      return 'handover'
+    case 'done':
+      return 'done'
+    default:
+      return 'customer'
+  }
+}
+
+const ENTERED_BY: Record<OrderStatus, OrderEvent['type'][]> = {
+  awaiting_payment: ['ordered'],
+  slip_review: ['slip_uploaded'],
+  slip_rejected: ['slip_rejected'],
+  printing: ['slip_approved'],
+  // งานที่ปริ้นเสร็จก่อนลูกค้าเลือกวิธีรับ เริ่มนับเมื่อร้านส่งมอบได้
+  ready: ['printed', 'receive_chosen'],
+  delivering: ['rider_called'],
+  done: ['completed'],
+}
+
+export function waitedMinutes(order: Order, now: number): number {
+  let entered = order.events.findLast((event) => ENTERED_BY[order.status].includes(event.type))
+  return Math.max(0, Math.floor((now - Date.parse(entered?.at ?? order.createdAt)) / 60_000))
+}
+
+export function isLate(order: Order, now: number): boolean {
+  let limit = LATE_AFTER[stageOf(order)]
+  return order.status !== 'delivering' && limit !== undefined && waitedMinutes(order, now) >= limit
+}
+
+/** รอนานสุดก่อน งานที่ไรเดอร์กำลังส่งอยู่ท้ายกลุ่มเพราะร้านไม่ต้องทำอะไร */
+export function ordersIn(stage: Stage, orders: Order[], now: number): Order[] {
+  return orders
+    .filter((order) => stageOf(order) === stage)
+    .sort(
+      (a, b) =>
+        Number(a.status === 'delivering') - Number(b.status === 'delivering') ||
+        waitedMinutes(b, now) - waitedMinutes(a, now),
+    )
+}
+
+/** งานถัดไปที่ร้านทำได้เลย ทำกลุ่มเดิมต่อให้หมดก่อน */
+export function nextToDo(orders: Order[], now: number, after?: Stage): Order | null {
+  let stages = [...WORK_STAGES].sort((a, b) => Number(b === after) - Number(a === after))
+  for (let stage of stages) {
+    let order = ordersIn(stage, orders, now).find((candidate) => candidate.status !== 'delivering')
+    if (order) return order
+  }
+  return null
+}
+
+export function mostLate(orders: Order[], now: number): Order | null {
+  return (
+    orders
+      .filter((order) => isLate(order, now))
+      .sort((a, b) => waitedMinutes(b, now) - waitedMinutes(a, now))[0] ?? null
+  )
+}

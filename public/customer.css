@@ -1,0 +1,673 @@
+/* ธีมฝั่งลูกค้า ใช้ร่วมกันทุกหน้า: เส้นดำหนา เหลืองของร้าน และถนนตอนกลางคืน */
+:root {
+  --cream: #fff9ea;
+  --night: 0;
+  --edge: 3px solid var(--ink);
+  --gutter: max(20px, calc((100vw - 1120px) / 2));
+}
+
+html {
+  scroll-padding-top: 74px;
+}
+
+body {
+  background: var(--cream);
+  font-size: 16px;
+}
+
+h1,
+h2,
+.display {
+  font-family: Kanit, Prompt, sans-serif;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* แถบบน */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px var(--gutter);
+  background: var(--ink);
+  color: #fff;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
+  text-decoration: none;
+}
+
+.brand img {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.brand span {
+  display: grid;
+  line-height: 1.35;
+}
+
+.brand small {
+  color: #c9ced6;
+  font-size: 14px;
+}
+
+.site-header nav {
+  display: flex;
+  gap: 4px;
+}
+
+.site-header nav > * {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--yellow);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-header nav > *:hover {
+  background: #34373c;
+}
+
+.site-header :focus-visible {
+  outline-color: var(--yellow);
+}
+
+/* ปุ่มและช่องกรอก */
+.button {
+  min-height: 48px;
+  border: var(--edge);
+  border-radius: 12px;
+  background: #fff;
+  font-weight: 600;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--yellow-soft);
+}
+
+.button.primary {
+  border-color: var(--ink);
+  background: var(--yellow);
+}
+
+.button.primary:hover:not(:disabled) {
+  background: #ffe04a;
+}
+
+.order-launch {
+  position: relative;
+  display: inline-block;
+}
+
+.go {
+  width: 100%;
+  min-height: 66px;
+  padding: 10px 34px;
+  border: var(--edge);
+  border-radius: 14px;
+  background: var(--yellow);
+  color: var(--ink);
+  box-shadow: 0 7px 0 var(--ink);
+  font-family: Kanit, sans-serif;
+  font-size: 25px;
+  font-weight: 600;
+}
+
+.go:hover {
+  background: #ffe04a;
+}
+
+.go:active {
+  box-shadow: 0 1px 0 var(--ink);
+  transform: translateY(6px);
+}
+
+input[type='text'],
+input[type='number'],
+input[type='tel'],
+textarea {
+  min-height: 50px;
+  border: var(--edge);
+  border-radius: 11px;
+}
+
+.choice {
+  position: relative;
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choice > span {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  padding: 4px 14px;
+  border: var(--edge);
+  border-radius: 11px;
+  background: #fff;
+  font-weight: 500;
+}
+
+.choice:hover > span {
+  background: var(--yellow-soft);
+}
+
+.choice input:checked + span {
+  background: var(--ink);
+  color: #fff;
+}
+
+.choice input:focus-visible + span {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.stepper {
+  display: flex;
+  border: var(--edge);
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.stepper button {
+  width: 50px;
+  border: 0;
+  background: var(--ink);
+  color: var(--yellow);
+  font-size: 26px;
+  line-height: 1;
+}
+
+.stepper input[type='number'] {
+  width: 104px;
+  border: 0;
+  border-radius: 0;
+  font-family: Kanit, sans-serif;
+  font-size: 23px;
+  font-weight: 600;
+  text-align: center;
+  appearance: textfield;
+}
+
+.stepper :focus-visible {
+  outline-offset: -5px;
+}
+
+input::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+.copy {
+  border: 2px solid var(--ink);
+  background: #fff;
+}
+
+.copy:hover {
+  background: var(--yellow-soft);
+}
+
+/* ปึ้ง! */
+.stamp {
+  position: absolute;
+  right: -10px;
+  bottom: 24px;
+  z-index: 3;
+  color: #d8232b;
+  font-size: 104px;
+  text-shadow:
+    -4px -4px 0 #fff,
+    4px -4px 0 #fff,
+    -4px 4px 0 #fff,
+    8px 8px 0 var(--ink);
+  pointer-events: none;
+  animation: stamp 420ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(2.4) rotate(9deg);
+  }
+
+  45%,
+  to {
+    opacity: 1;
+    transform: rotate(-9deg);
+  }
+}
+
+/* ใบเสร็จ */
+.receipt {
+  --tooth: 10px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  align-content: start;
+  padding: 22px 22px 34px;
+  background: #fff;
+  text-align: center;
+  mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% /
+      calc(2 * var(--tooth)) var(--tooth) repeat-x,
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--tooth)) no-repeat;
+}
+
+.receipt-address {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.receipt-kind {
+  width: 100%;
+  margin-top: 10px;
+  padding: 6px 0;
+  border: dashed #8b929c;
+  border-width: 1px 0;
+  font-weight: 500;
+}
+
+.receipt table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+}
+
+.receipt :is(th, td) {
+  padding: 6px 0;
+  vertical-align: top;
+}
+
+.receipt th {
+  font-weight: 400;
+  text-align: left;
+}
+
+.receipt th small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.receipt td {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.receipt tfoot tr:first-child :is(th, td) {
+  padding-top: 12px;
+  border-top: 1px dashed #8b929c;
+  font-size: 20px;
+  font-weight: 600;
+  vertical-align: baseline;
+}
+
+.receipt tfoot tr:first-child td {
+  font-family: Kanit, sans-serif;
+  font-size: 44px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.receipt tfoot td small {
+  font: 600 17px Prompt, sans-serif;
+}
+
+.receipt .receipt-note td {
+  padding: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.receipt-message {
+  padding: 28px 0;
+}
+
+/* ฉากถนน: --night, --dusk และ --travel ของ .orb มาจาก sky.ts */
+.scene {
+  position: relative;
+  color: #fff;
+  overflow: hidden;
+}
+
+.scene.bright {
+  color: var(--ink);
+}
+
+.backdrop,
+.tint,
+.grain {
+  position: absolute;
+  inset: 0;
+}
+
+/* ท้องฟ้าเป็นเม็ดสกรีนเหมือนงานพิมพ์ */
+.backdrop {
+  --dot: rgb(255 255 255 / 0.55);
+  --sky: color-mix(
+    in srgb,
+    color-mix(in srgb, #a9d3e2, #df8498 calc(var(--dusk) * 100%)),
+    #5f6a80 calc(var(--night) * 100%)
+  );
+  background:
+    linear-gradient(var(--sky) 12%, transparent 88%),
+    radial-gradient(circle, var(--dot) 2.1px, transparent 2.6px) 0 0 / 13px 13px,
+    radial-gradient(circle, var(--dot) 2.1px, transparent 2.6px) 6.5px 6.5px / 13px 13px,
+    var(--sky);
+  isolation: isolate;
+}
+
+/* ย้อมทุกอย่างข้างหลังตามเวลา ร้านเราอยู่นอกชั้นนี้จึงไม่มืดตาม */
+.tint {
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, #fff, #f0a27a calc(var(--dusk) * 100%)),
+    #46549a calc(var(--night) * 100%)
+  );
+  mix-blend-mode: multiply;
+}
+
+.stars {
+  position: absolute;
+  inset: 0 0 40% 46%;
+  background:
+    radial-gradient(circle, #fff 1.6px, transparent 2px) 20px 30px / 263px 191px,
+    radial-gradient(circle, #fff 1.2px, transparent 1.6px) 90px 80px / 179px 137px,
+    radial-gradient(circle, #fff 1.2px, transparent 1.6px) 140px 10px / 331px 223px;
+  opacity: var(--night);
+}
+
+/* ดวงอาทิตย์และพระจันทร์โค้งผ่านด้านขวา ไม่ผ่านหลังข้อความ */
+.orb {
+  position: absolute;
+  top: calc(14% - sin(var(--travel) * 180deg) * 5%);
+  left: calc(56% + var(--travel) * 36%);
+  width: 84px;
+  height: 84px;
+  margin: -42px;
+  border: 4px solid var(--ink);
+  border-radius: 50%;
+  background: #ffcf3f;
+}
+
+.orb.moon {
+  border: 0;
+  background: url('street/moon.svg') center / contain no-repeat;
+}
+
+/* --u คือขนาดบนจอของหนึ่งหน่วยในภาพ (ดู art/street.js) */
+.our-shop {
+  width: calc(432 * var(--u));
+  height: calc(590 * var(--u));
+  color: var(--ink);
+}
+
+.our-shop > :is(img, svg) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.our-shop > .glow {
+  inset: calc(120 * var(--u)) auto auto calc(-504 * var(--u));
+  width: calc(1440 * var(--u));
+  max-width: none;
+  height: calc(566 * var(--u));
+  opacity: var(--night);
+}
+
+.fan {
+  position: absolute;
+  top: calc(420 * var(--u));
+  left: calc(342 * var(--u));
+  width: calc(40 * var(--u));
+  height: calc(40 * var(--u));
+  background: url('street/fan.svg') center / contain;
+}
+
+.printing-sound {
+  position: absolute;
+  top: calc(396 * var(--u));
+  left: calc(396 * var(--u));
+  z-index: 3;
+  font-size: calc(50 * var(--u));
+  text-shadow:
+    3px 3px 0 var(--yellow),
+    -2px -2px 0 #fff,
+    2px -2px 0 #fff,
+    -2px 2px 0 #fff;
+  transform: rotate(-11deg);
+}
+
+.rider {
+  position: absolute;
+  width: calc(180 * var(--u));
+  height: calc(158 * var(--u));
+}
+
+.rider > div,
+.rider img {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.rider[data-app='grab'] > div {
+  transform: scaleX(-1);
+}
+
+.rider i {
+  position: absolute;
+}
+
+.wheel {
+  top: calc(116 * var(--u));
+  left: calc(20 * var(--u));
+  width: calc(40 * var(--u));
+  height: calc(40 * var(--u));
+  background: url('street/wheel.svg') center / contain;
+}
+
+.wheel + .wheel {
+  left: calc(130 * var(--u));
+}
+
+.beam {
+  top: calc(84 * var(--u));
+  left: calc(148 * var(--u));
+  width: calc(150 * var(--u));
+  height: calc(70 * var(--u));
+  background: #ffe89a;
+  clip-path: polygon(0 0, 100% 49%, 100% 100%, 12% 100%);
+  opacity: calc(var(--night) * 0.42);
+}
+
+.wind {
+  top: calc(64 * var(--u));
+  right: calc(100% + 4 * var(--u));
+  width: calc(62 * var(--u));
+  height: calc(70 * var(--u));
+  background:
+    linear-gradient(#fff 0 0) 100% 0 / 70% 6%,
+    linear-gradient(#fff 0 0) 100% 50% / 100% 6%,
+    linear-gradient(#fff 0 0) 100% 100% / 60% 6%;
+  background-repeat: no-repeat;
+  opacity: 0.75;
+}
+
+.rider-logo {
+  display: inline-block;
+}
+
+.rider-logo svg {
+  display: block;
+  height: 1em;
+}
+
+.rider-logo[data-app='lineman'] {
+  color: #0ec963;
+}
+
+.rider-logo[data-app='grab'] {
+  color: #00b14f;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .printing-sound {
+    animation: rattle 2.6s infinite;
+  }
+
+  .fan {
+    animation: spin 700ms linear infinite;
+  }
+
+  .wheel {
+    animation: spin 500ms linear infinite;
+  }
+
+  .rider img {
+    animation: bob 340ms ease-in-out infinite alternate;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bob {
+  to {
+    transform: translateY(-1.8px);
+  }
+}
+
+@keyframes rattle {
+  0%,
+  72% {
+    opacity: 1;
+    translate: 0;
+  }
+
+  8%,
+  24%,
+  40%,
+  56% {
+    translate: 2px -2px;
+  }
+
+  16%,
+  32%,
+  48%,
+  64% {
+    translate: -1px 1px;
+  }
+
+  80%,
+  96% {
+    opacity: 0;
+  }
+}
+
+.chat {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 8px 20px 8px 16px;
+  border: var(--edge);
+  border-radius: 99px;
+  background: #06c755;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.chat:hover {
+  background: #05b34c;
+}
+
+@media (max-width: 820px) {
+  .brand small,
+  .site-header .rates-link {
+    display: none;
+  }
+
+  .brand strong {
+    font-size: 15px;
+    text-wrap: balance;
+  }
+
+  .site-header nav > * {
+    padding: 6px 9px;
+  }
+
+  .stars {
+    inset: 30% 0;
+  }
+
+  .orb {
+    top: calc(50% - sin(var(--travel) * 180deg) * 7%);
+    left: calc(12% + var(--travel) * 76%);
+    width: 60px;
+    height: 60px;
+    margin: -30px;
+  }
+
+  .printing-sound {
+    left: calc(370 * var(--u));
+  }
+
+  .go {
+    min-height: 60px;
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 560px) {
+  /* เหลือแค่ไอคอน เพื่อไม่บังเนื้อหา */
+  .chat {
+    right: 14px;
+    bottom: 14px;
+    justify-content: center;
+    width: 58px;
+    height: 58px;
+    padding: 0;
+  }
+
+  .chat span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

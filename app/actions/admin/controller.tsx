@@ -8,6 +8,7 @@ import { routes } from '../../routes.ts'
 import { renderServiceError } from '../document.tsx'
 import { AdminLayout } from './admin-layout.tsx'
 import { LoginPage } from './login-page.tsx'
+import { AdminHeader } from './public/admin-header.tsx'
 import { OrderDesk } from './public/order-desk.tsx'
 import { PriceEditor } from './public/price-editor.tsx'
 
@@ -47,11 +48,14 @@ export default createController(routes.admin, {
     orders(context) {
       return withAdminPage(context, async () => {
         let initialOrders = await backend.listOrders(context.request.signal)
+        let dark = prefersDark(context.request)
         return context.render(
-          <AdminLayout title="ออเดอร์" current="orders">
+          <AdminLayout title="คิวงาน" dark={dark}>
             <OrderDesk
               initialOrders={initialOrders}
               initialOrderId={context.url.searchParams.get('order')}
+              now={Date.now()}
+              dark={dark}
             />
           </AdminLayout>,
           { headers: NO_STORE },
@@ -63,8 +67,10 @@ export default createController(routes.admin, {
       return withAdminPage(context, async (token) => {
         await backend.me(token, context.request.signal)
         let initialPrices = await backend.getPrices(context.request.signal)
+        let dark = prefersDark(context.request)
         return context.render(
-          <AdminLayout title="ราคา" current="prices">
+          <AdminLayout title="ราคา" dark={dark}>
+            <AdminHeader current="prices" dark={dark} />
             <PriceEditor initialPrices={initialPrices} />
           </AdminLayout>,
           { headers: NO_STORE },
@@ -148,3 +154,7 @@ export default createController(routes.admin, {
     },
   },
 })
+
+function prefersDark(request: Request): boolean {
+  return /(?:^|;\s*)admin-theme=dark(?:;|$)/.test(request.headers.get('Cookie') ?? '')
+}

@@ -2,6 +2,7 @@ import type { Handle } from 'remix/component'
 
 import { formatBaht, RATE_LABELS, type Quote } from '../../shared/pricing.ts'
 import { SHOP } from '../../shared/shop.ts'
+import { RollingNumber } from './rolling-number.tsx'
 
 export function ReceiptHead(handle: Handle<{ kind: string }>) {
   return () => (
@@ -48,7 +49,9 @@ export function QuoteTable(handle: Handle<{ quote: Quote; nightMinimum: number }
         <tfoot>
           <tr>
             <th scope="row">รวม</th>
-            <td>{formatBaht(quote.total)} บาท</td>
+            <td>
+              <RollingNumber value={quote.total} /> <small>บาท</small>
+            </td>
           </tr>
           <tr class="receipt-note">
             <td colSpan={2}>ยังไม่รวมค่าส่ง</td>

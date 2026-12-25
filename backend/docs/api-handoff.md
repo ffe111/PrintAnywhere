@@ -79,6 +79,8 @@ Notes:
 | POST | `/order.get` | `application/json` | `{ "id": string }` | `Order` |
 | POST | `/order.reviewSlip` | `application/json` | `{ "id": string, "approved": bool, "reason"?: string }` | `Order` |
 | POST | `/order.advance` | `application/json` | `{ "id": string, "from": OrderStatus }` | `Order` |
+| POST | `/order.undo` | `application/json` | `{ "id": string, "eventAt": string }` | `Order` |
+| POST | `/order.setPrinted` | `application/json` | `{ "id": string, "job": "<fileId>:<jobIndex>", "printed": bool }` | `Order` |
 | GET | `/order.file?orderId=<id>&fileId=<fid>[&download=1]` | - | query params | raw file bytes (`Cache-Control: no-store`, `X-Content-Type-Options: nosniff`) |
 | GET | `/order.slip?orderId=<id>` | - | query param | latest slip image bytes |
 | POST | `/price.save` | `application/json` | `PriceTable` | `PriceTable` |
@@ -90,6 +92,8 @@ Notes:
   - `printing` -> `ready`
   - `ready` -> `delivering` (if shop-booked rider) or `done` (if pickup or customer-booked rider); returns `CONFLICT` while `receive` is `null`
   - `delivering` -> `done`
+- `order.undo` reverts the shop's latest step (`slip_approved`, `slip_rejected`, `printed`, `rider_called`, `completed`) and appends an `undone` event. It returns `CONFLICT` if `eventAt` is not the latest event.
+- `order.setPrinted` only works while the order is `printing`. `Order.printed` lists the finished job keys.
 - `order.file` and `order.slip` return HTTP `404` when the record or file is missing, and the standard JSON envelope with `UNAUTHORIZED` when unauthenticated.
 - `price.save` validates all 10 `RateKeys` are finite and `> 0`, `nightMinimum > 0`, and `a4Bulk.bw`/`a4Bulk.color` tiers have strictly increasing `from > 1` with `price > 0`. Existing orders keep their saved `quote` snapshot.
 

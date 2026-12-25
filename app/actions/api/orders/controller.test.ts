@@ -92,6 +92,7 @@ function createFakeGoBackend() {
           files: mapped,
           quote: quote(mapped.flatMap((f) => f.jobs), DEFAULT_PRICES, now),
           events: [{ at: now.toISOString(), type: 'ordered' }],
+          printed: [],
         }
         orders.unshift(order)
         return json({ token: order.token })

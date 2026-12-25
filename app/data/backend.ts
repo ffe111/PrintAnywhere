@@ -289,6 +289,14 @@ export const backend = {
     return postJson<Order>('/order.advance', { id, from }, { auth: true, signal })
   },
 
+  undo(id: string, eventAt: string, signal?: AbortSignal) {
+    return postJson<Order>('/order.undo', { id, eventAt }, { auth: true, signal })
+  },
+
+  markPrinted(id: string, job: string, printed: boolean, signal?: AbortSignal) {
+    return postJson<Order>('/order.setPrinted', { id, job, printed }, { auth: true, signal })
+  },
+
   streamFile(orderId: string, fileId: string, download: boolean, signal?: AbortSignal) {
     let query = new URLSearchParams({ orderId, fileId })
     if (download) query.set('download', '1')

@@ -16,11 +16,18 @@ import { formatBaht, sheetCount } from '../../../shared/pricing.ts'
 import { SHOP } from '../../../shared/shop.ts'
 import { callApi, uploadForm } from '../../public/api.ts'
 import { CopyButton } from '../../public/copy-button.tsx'
+import { KrudProgress } from '../../public/krud.tsx'
+import type { Mood } from '../../public/night-mate.tsx'
 import { QuoteTable, ReceiptHead } from '../../public/receipt.tsx'
+import { RiderLogo } from '../../public/rider-logo.tsx'
+import { bangkokMinutes, skyAt } from '../../public/sky.ts'
+import { playStamp } from '../../public/sound.ts'
+import { Backdrop, Rider, ShopFront } from '../../public/street-art.tsx'
 import { SampleQr } from './sample-qr.tsx'
 import { ShopLocation } from './shop-location.tsx'
 
 const POLL_MS = 5000
+const STAMP_MS = 1800
 const STEPS = ['จ่ายเงิน', 'ตรวจสลิป', 'ปริ้น', 'รับงาน']
 const STEP_OF: Record<OrderStatus, number> = {
   awaiting_payment: 0,
@@ -33,13 +40,13 @@ const STEP_OF: Record<OrderStatus, number> = {
 }
 const METHODS: { id: Receive['method']; detail: string }[] = [
   { id: 'pickup', detail: 'มารับเองที่ร้าน เปิด 24 ชม.' },
-  { id: 'lineman', detail: 'ไรเดอร์ไปส่ง ค่าส่งแยกต่างหาก' },
-  { id: 'grab', detail: 'ไรเดอร์ไปส่ง ค่าส่งแยกต่างหาก' },
+  { id: 'lineman', detail: 'ไรเดอร์ไปส่ง ค่าส่งแยก' },
+  { id: 'grab', detail: 'ไรเดอร์ไปส่ง ค่าส่งแยก' },
 ]
 
 export const OrderTracker = clientEntry(
   import.meta.url,
-  function OrderTracker(handle: Handle<{ initialOrder: Order; nightMinimum: number }>) {
+  function OrderTracker(handle: Handle<{ initialOrder: Order; nightMinimum: number; now: string }>) {
     let order = handle.props.initialOrder
     let params = { token: order.token }
     let busy = false
@@ -50,6 +57,8 @@ export const OrderTracker = clientEntry(
     let booking: 'customer' | 'shop' | null = bookingOf(order.receive)
     let changingReceive = false
     let receiveError = ''
+    let stamped = false
+    let sky = skyAt(bangkokMinutes(new Date(handle.props.now)))
 
     handle.queueTask(() => {
       let timer = setInterval(async () => {
@@ -90,6 +99,12 @@ export const OrderTracker = clientEntry(
           },
         )
         clearSlip()
+        stamped = true
+        setTimeout(() => {
+          stamped = false
+          if (!handle.signal.aborted) handle.update()
+        }, STAMP_MS)
+        playStamp()
         window.scrollTo({ top: 0 })
       } catch (error) {
         slipError = (error as Error).message
@@ -163,8 +178,9 @@ export const OrderTracker = clientEntry(
                 </p>
               )}
               <button type="submit" class="button primary" disabled={busy || !slipPreview}>
-                {busy && slipPreview ? `กำลังส่งสลิป ${slipProgress}%` : 'ส่งสลิป'}
+                {busy && slipPreview ? 'กำลังส่งสลิป' : 'ส่งสลิป'}
               </button>
+              {busy && slipPreview && <KrudProgress percent={slipProgress} label="ส่งสลิป" />}
             </form>
           </div>
         </section>
@@ -261,7 +277,7 @@ export const OrderTracker = clientEntry(
                     })}
                   />
                   <span>
-                    <b>{RECEIVE_LABELS[id]}</b>
+                    {id === 'pickup' ? <b>{RECEIVE_LABELS[id]}</b> : <RiderLogo app={id} />}
                     {detail}
                   </span>
                 </label>
@@ -379,26 +395,46 @@ export const OrderTracker = clientEntry(
 
     return () => {
       let [title, detail] = headline(order)
+      let [mood, says] = nightMate(order)
       let current = STEP_OF[order.status]
       return (
         <main class="track">
-          <section class="track-status" data-status={order.status} aria-labelledby="track-title">
-            <p>ออเดอร์ {order.id}</p>
-            <div role="status">
-              <h1 id="track-title">{title}</h1>
-              {detail && <p>{detail}</p>}
+          <section
+            class={sky.bright ? 'track-status scene bright' : 'track-status scene'}
+            style={sky.style}
+            aria-labelledby="track-title"
+          >
+            <Backdrop sunUp={sky.sunUp} travel={sky.travel} />
+            <div class="track-copy">
+              <p>ออเดอร์ {order.id}</p>
+              <div role="status" data-problem={order.status === 'slip_rejected' ? 'true' : undefined}>
+                <h1 id="track-title">{title}</h1>
+                {detail && <p>{detail}</p>}
+              </div>
+              <ol>
+                {STEPS.map((step, index) => (
+                  <li
+                    key={step}
+                    data-state={index < current ? 'done' : index === current ? 'current' : 'next'}
+                    aria-current={index === current ? 'step' : undefined}
+                  >
+                    {step}
+                  </li>
+                ))}
+              </ol>
             </div>
-            <ol>
-              {STEPS.map((step, index) => (
-                <li
-                  key={step}
-                  data-state={index < current ? 'done' : index === current ? 'current' : 'next'}
-                  aria-current={index === current ? 'step' : undefined}
-                >
-                  {step}
-                </li>
-              ))}
-            </ol>
+            <div class="track-shop">
+              <p class="mate-says">{says}</p>
+              <ShopFront mood={mood} />
+              {stamped && (
+                <span class="sfx stamp" aria-hidden="true">
+                  ปึ้ง!
+                </span>
+              )}
+            </div>
+            {order.status === 'delivering' && order.receive && order.receive.method !== 'pickup' && (
+              <Rider app={order.receive.method} />
+            )}
           </section>
 
           <div class="track-body">
@@ -434,6 +470,26 @@ export const OrderTracker = clientEntry(
     }
   },
 )
+
+/** สีหน้าและคำพูดของพี่กะดึกในแต่ละขั้น ข้อมูลสำคัญอยู่ในหัวข้อหลักแล้ว */
+function nightMate(order: Order): [mood: Mood, says: string] {
+  switch (order.status) {
+    case 'awaiting_payment':
+      return ['awake', 'โอนแล้วแนบสลิปมาได้เลย พี่รออยู่']
+    case 'slip_review':
+      return ['awake', 'ได้รับแล้ว ขอดูสลิปแป๊บนะ']
+    case 'slip_rejected':
+      return ['worried', 'สลิปมีปัญหานิดหน่อย ช่วยส่งใหม่ที']
+    case 'printing':
+      return ['printing', 'กำลังปริ้นให้อยู่นะ']
+    case 'ready':
+      return ['happy', order.receive ? 'เสร็จแล้ว งานออกมาสวยเลย' : 'เสร็จแล้ว จะมารับหรือให้ไปส่งดี']
+    case 'delivering':
+      return ['happy', 'งานออกจากร้านแล้วนะ']
+    case 'done':
+      return ['asleep', 'ขอบคุณนะ พี่ขอพักแป๊บ']
+  }
+}
 
 function bookingOf(receive: Receive | null) {
   return receive && receive.method !== 'pickup' ? receive.booking : null

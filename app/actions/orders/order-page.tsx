@@ -9,7 +9,7 @@ import { OrderTracker } from './public/order-tracker.tsx'
 
 const STYLES = (
   <>
-    <link rel="stylesheet" href="/home.css" />
+    <link rel="stylesheet" href="/customer.css" />
     <link rel="stylesheet" href="/order-page.css" />
   </>
 )
@@ -21,7 +21,11 @@ export function OrderPage(handle: Handle<{ order: Order; nightMinimum: number }>
     return (
       <Document title={`ออเดอร์ ${order.id} | ${SHOP.name}`} head={STYLES}>
         <SiteHeader />
-        <OrderTracker initialOrder={order} nightMinimum={nightMinimum} />
+        <OrderTracker
+          initialOrder={order}
+          nightMinimum={nightMinimum}
+          now={new Date().toISOString()}
+        />
         <ChatButton />
       </Document>
     )

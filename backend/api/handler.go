@@ -61,6 +61,8 @@ func Mount(mux *httpmux.Mux, am *arpc.Manager, deps Dependencies) {
 	admin.Handle("POST /order.get", am.Handler(apiorder.Get))
 	admin.Handle("POST /order.reviewSlip", am.Handler(apiorder.ReviewSlip))
 	admin.Handle("POST /order.advance", am.Handler(apiorder.Advance))
+	admin.Handle("POST /order.undo", am.Handler(apiorder.Undo))
+	admin.Handle("POST /order.setPrinted", am.Handler(apiorder.SetPrinted))
 	admin.HandleFunc("GET /order.file", orderSvc.ReadFile)
 	admin.HandleFunc("GET /order.slip", orderSvc.ReadSlip)
 	admin.Handle("POST /price.save", am.Handler(apiprice.Save))

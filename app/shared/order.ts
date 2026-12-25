@@ -54,6 +54,8 @@ export interface OrderEvent {
     | 'printed'
     | 'rider_called'
     | 'completed'
+    /** แอดมินย้อนขั้นล่าสุด */
+    | 'undone'
   /** เหตุผลเมื่อสลิปไม่ผ่าน หรือวิธีรับที่ลูกค้าเลือก */
   note?: string
 }
@@ -71,6 +73,12 @@ export interface Order {
   /** ราคา ณ เวลาที่สั่ง ไม่เปลี่ยนตามการแก้ราคาภายหลัง */
   quote: Quote
   events: OrderEvent[]
+  /** รายการพิมพ์ที่ปริ้นแล้ว ใช้ค่าจาก jobKey() */
+  printed: string[]
+}
+
+export function jobKey(fileId: string, jobIndex: number): string {
+  return `${fileId}:${jobIndex}`
 }
 
 export const RECEIVE_LABELS: Record<Receive['method'], string> = {
@@ -126,6 +134,28 @@ export function nextStatus(order: Order): OrderStatus | null {
         : 'done'
     case 'delivering':
       return 'done'
+    default:
+      return null
+  }
+}
+
+/**
+ * สถานะที่จะกลับไปเมื่อย้อนการกระทำล่าสุดของร้าน
+ * คืน null ถ้าเหตุการณ์ล่าสุดไม่ใช่ของร้าน เช่นลูกค้าแนบสลิปใหม่มาแล้ว
+ */
+export function undoStatus(order: Order): OrderStatus | null {
+  switch (order.events.at(-1)?.type) {
+    case 'slip_approved':
+    case 'slip_rejected':
+      return 'slip_review'
+    case 'printed':
+      return 'printing'
+    case 'rider_called':
+      return 'ready'
+    case 'completed':
+      return order.receive && order.receive.method !== 'pickup' && order.receive.booking === 'shop'
+        ? 'delivering'
+        : 'ready'
     default:
       return null
   }

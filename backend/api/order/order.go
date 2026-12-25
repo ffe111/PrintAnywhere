@@ -109,6 +109,7 @@ type Order struct {
 	Files     []PrintFile   `json:"files"`
 	Quote     pricing.Quote `json:"quote"`
 	Events    []OrderEvent  `json:"events"`
+	Printed   []string      `json:"printed"`
 }
 
 type CreateResult struct {
@@ -978,6 +979,169 @@ func Advance(ctx context.Context, p *AdvanceParams) (*Order, error) {
 	return &orders[0], nil
 }
 
+type UndoParams struct {
+	ID      string `json:"id"`
+	EventAt string `json:"eventAt"`
+}
+
+func (p *UndoParams) Valid() error {
+	v := validator.New()
+	v.Must(strings.TrimSpace(p.ID) != "", "id is required")
+	_, err := time.Parse(time.RFC3339Nano, p.EventAt)
+	v.Must(err == nil, "eventAt is invalid")
+	return v.Error()
+}
+
+// Undo reverts the shop's latest action. It refuses once anything newer than
+// EventAt has happened, such as the customer sending a new slip.
+func Undo(ctx context.Context, p *UndoParams) (*Order, error) {
+	if err := p.Valid(); err != nil {
+		return nil, err
+	}
+	if _, err := pkgauth.Require(ctx); err != nil {
+		return nil, err
+	}
+
+	id := strings.TrimSpace(p.ID)
+	eventAt, _ := time.Parse(time.RFC3339Nano, p.EventAt)
+	tooLate := codes.New("CONFLICT", "ย้อนไม่ได้แล้ว ออเดอร์นี้มีความเคลื่อนไหวใหม่")
+	err := pgctx.RunInTx(ctx, func(txctx context.Context) error {
+		var receiveRaw []byte
+		err := pgctx.QueryRow(txctx, `select receive from orders where id = $1 for update`, id).Scan(&receiveRaw)
+		if errors.Is(err, sql.ErrNoRows) {
+			return codes.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+
+		var at time.Time
+		var eventType string
+		if err := pgctx.QueryRow(txctx, `
+			select at, type
+			from order_events
+			where order_id = $1
+			order by id desc
+			limit 1`,
+			id,
+		).Scan(&at, &eventType); err != nil {
+			return err
+		}
+		if !at.Equal(eventAt) {
+			return tooLate
+		}
+
+		var previous string
+		switch eventType {
+		case "slip_approved", "slip_rejected":
+			previous = StatusSlipReview
+		case "printed":
+			previous = StatusPrinting
+		case "rider_called":
+			previous = StatusReady
+		case "completed":
+			var receive Receive
+			if err := json.Unmarshal(receiveRaw, &receive); err != nil {
+				return err
+			}
+			previous = StatusReady
+			if receive.Method != "pickup" && receive.Booking == "shop" {
+				previous = StatusDelivering
+			}
+		default:
+			return tooLate
+		}
+
+		if _, err := pgctx.Exec(txctx, `update orders set status = $1 where id = $2`, previous, id); err != nil {
+			return err
+		}
+		_, err = pgctx.Exec(txctx, `
+			insert into order_events (order_id, at, type)
+			values ($1, $2, 'undone')`,
+			id, time.Now().UTC(),
+		)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	orders, err := loadOrdersByIDs(ctx, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	return &orders[0], nil
+}
+
+type SetPrintedParams struct {
+	ID      string `json:"id"`
+	Job     string `json:"job"`
+	Printed bool   `json:"printed"`
+}
+
+func (p *SetPrintedParams) Valid() error {
+	v := validator.New()
+	v.Must(strings.TrimSpace(p.ID) != "", "id is required")
+	v.Must(p.Job != "", "job is required")
+	return v.Error()
+}
+
+// SetPrinted remembers which print jobs are done. A job key is "<fileId>:<jobIndex>",
+// the same as jobKey() in app/shared/order.ts.
+func SetPrinted(ctx context.Context, p *SetPrintedParams) (*Order, error) {
+	if err := p.Valid(); err != nil {
+		return nil, err
+	}
+	if _, err := pkgauth.Require(ctx); err != nil {
+		return nil, err
+	}
+
+	id := strings.TrimSpace(p.ID)
+	orders, err := loadOrdersByIDs(ctx, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	if len(orders) == 0 {
+		return nil, codes.ErrNotFound
+	}
+	found := false
+	for _, f := range orders[0].Files {
+		for i := range f.Jobs {
+			found = found || p.Job == fmt.Sprintf("%s:%d", f.ID, i)
+		}
+	}
+	if !found {
+		return nil, codes.New("INVALID_REQUEST", "ไม่พบรายการพิมพ์นี้")
+	}
+
+	// A single statement, so that ticking several jobs quickly cannot lose one.
+	res, err := pgctx.Exec(ctx, `
+		update orders
+		set printed = case
+			when $2::boolean then array_append(array_remove(printed, $3::text), $3::text)
+			else array_remove(printed, $3::text)
+		end
+		where id = $1 and status = $4`,
+		id, p.Printed, p.Job, StatusPrinting,
+	)
+	if err != nil {
+		return nil, err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	if affected == 0 {
+		return nil, codes.New("CONFLICT", "ออเดอร์นี้ไม่ได้อยู่ในขั้นปริ้นแล้ว")
+	}
+
+	orders, err = loadOrdersByIDs(ctx, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	return &orders[0], nil
+}
+
 func (s *Service) ReadFile(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if _, err := pkgauth.Require(ctx); err != nil {
@@ -1084,7 +1248,7 @@ func loadOrdersByIDs(ctx context.Context, ids []string) ([]Order, error) {
 
 	byID := make(map[string]*Order, len(ids))
 	rows, err := pgctx.Query(ctx, `
-		select id, token, created_at, status, customer_name, customer_phone, receive, quote
+		select id, token, created_at, status, customer_name, customer_phone, receive, quote, printed
 		from orders
 		where id = any($1)`,
 		pq.Array(ids),
@@ -1100,7 +1264,7 @@ func loadOrdersByIDs(ctx context.Context, ids []string) ([]Order, error) {
 		var receiveRaw, quoteRaw []byte
 		if err := rows.Scan(
 			&o.ID, &o.Token, &createdAt, &o.Status,
-			&o.Customer.Name, &o.Customer.Phone, &receiveRaw, &quoteRaw,
+			&o.Customer.Name, &o.Customer.Phone, &receiveRaw, &quoteRaw, pq.Array(&o.Printed),
 		); err != nil {
 			return nil, err
 		}
