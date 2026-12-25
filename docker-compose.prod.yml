@@ -1,0 +1,5 @@
+services:
+  api:
+    image: ghcr.io/ffe111/printanywhere-api:latest
+  web:
+    image: ghcr.io/ffe111/printanywhere-web:latest
