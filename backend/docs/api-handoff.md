@@ -56,9 +56,10 @@ Session tokens are opaque random values stored as SHA-256 hashes in PostgreSQL (
 | GET | `/healthz` | - | - | `{ "status": "ok" }` |
 | POST | `/auth.login` | `application/json` | `{ "username": string, "password": string }` | `{ "accessToken": string, "expiresAt": string, "admin": { "adminId": uuid, "username": string } }` |
 | POST | `/price.get` | - | empty body | `PriceTable` |
-| POST | `/order.create` | `multipart/form-data` | `name`, `phone`, `settings` (JSON `PageSettings[][]`), `files` (1..50 PDF/JPEG/PNG files) | `{ "token": string }` |
+| POST | `/order.create` | `multipart/form-data` | `name`, `phone`, `settings` (JSON `PageSettings[][]`), `askDiscount`? (`true`), `files` (1..50 PDF/JPEG/PNG files) | `{ "token": string }` |
 | POST | `/order.getByToken` | `application/json` | `{ "token": string }` | `Order` |
-| POST | `/order.submitSlip` | `multipart/form-data` | `token`, `slip` (1 JPEG/PNG file, max 10 MB; PDF rejected) | `Order` |
+| POST | `/order.requestDiscount` | `application/json` | `{ "token": string, "requested": bool }` | `Order` |
+| POST | `/order.submitSlip` | `multipart/form-data` | `token`, `total`?, `slip` (1 JPEG/PNG file, max 10 MB; PDF rejected) | `Order` |
 | POST | `/order.chooseReceive` | `application/json` | `{ "token": string, "receive": Receive }` | `Order` |
 
 Notes:
@@ -67,7 +68,8 @@ Notes:
 - Phone numbers accept `0XX-XXX-XXXX`, `0X-XXX-XXXX`, spaces, hyphens, or `+66` prefix and normalize to hyphenated Thai format.
 - `order.create` rejects >50 files, >50 MB per file, or >300 MB total with `FILE_TOO_LARGE`.
 - `order.chooseReceive` succeeds only when order status is `slip_review`, `slip_rejected`, `printing`, or `ready`. Full recipient fields (`name`, `phone`, `address`) are required only when `method` is `"lineman"` or `"grab"` and `booking` is `"shop"`.
-- `order.submitSlip` succeeds only when status is `awaiting_payment` or `slip_rejected`.
+- `order.submitSlip` succeeds only when status is `awaiting_payment` or `slip_rejected`. If `total` is sent and differs from the current `quote.total`, it returns `CONFLICT` so nobody pays a stale price. An unanswered discount request ends here.
+- `order.requestDiscount` works only while `awaiting_payment` and until the shop has answered. `requested: false` withdraws the request.
 
 ## Admin Endpoints (Bearer Required)
 
@@ -77,6 +79,7 @@ Notes:
 | POST | `/auth.logout` | - | empty body | omitted (`{ "ok": true }`) |
 | POST | `/order.list` | `application/json` | `{ "statuses"?: string[], "search"?: string, "paginate"?: { "page": int, "perPage": int }, "sort"?: { "field": "listAt"\|"createdAt"\|"id", "direction": "asc"\|"desc" } }` | `{ "items": Order[], "page": int, "perPage": int, "next": bool }` |
 | POST | `/order.get` | `application/json` | `{ "id": string }` | `Order` |
+| POST | `/order.setDiscount` | `application/json` | `{ "id": string, "total": number \| null }` | `Order` |
 | POST | `/order.reviewSlip` | `application/json` | `{ "id": string, "approved": bool, "reason"?: string }` | `Order` |
 | POST | `/order.advance` | `application/json` | `{ "id": string, "from": OrderStatus }` | `Order` |
 | POST | `/order.undo` | `application/json` | `{ "id": string, "eventAt": string }` | `Order` |
@@ -86,13 +89,14 @@ Notes:
 | POST | `/price.save` | `application/json` | `PriceTable` | `PriceTable` |
 
 Notes:
-- `order.list` excludes `awaiting_payment` orders, defaults to `page=1`, `perPage=50` (max `1000`), and sorts by `listAt desc, id desc` (`coalesce(slip_submitted_at, created_at)`). It uses count-free `limit + 1` pagination and always returns `items: []` when empty.
+- `order.list` excludes `awaiting_payment` orders unless they asked for a discount (answered ones drop off two days after ordering), defaults to `page=1`, `perPage=50` (max `1000`), and sorts by `listAt desc, id desc` (`coalesce(slip_submitted_at, created_at)`). It uses count-free `limit + 1` pagination and always returns `items: []` when empty.
+- `order.setDiscount` stores the agreed `total` (`null` keeps the regular price) and can be repeated until a slip arrives. It always starts from the regular price, `quote.total + quote.discount`.
 - `order.reviewSlip` requires non-empty `reason` when `approved: false`. Transition is atomic (`WHERE id = $1 AND status = 'slip_review'`).
 - `order.advance` locks the order row (`FOR UPDATE`), verifies `status == from`, and advances:
   - `printing` -> `ready`
   - `ready` -> `delivering` (if shop-booked rider) or `done` (if pickup or customer-booked rider); returns `CONFLICT` while `receive` is `null`
   - `delivering` -> `done`
-- `order.undo` reverts the shop's latest step (`slip_approved`, `slip_rejected`, `printed`, `rider_called`, `completed`) and appends an `undone` event. It returns `CONFLICT` if `eventAt` is not the latest event.
+- `order.undo` reverts the shop's latest step (`discount_agreed`, `discount_declined`, `slip_approved`, `slip_rejected`, `printed`, `rider_called`, `completed`) and appends an `undone` event. It returns `CONFLICT` if `eventAt` is not the latest event.
 - `order.setPrinted` only works while the order is `printing`. `Order.printed` lists the finished job keys.
 - `order.file` and `order.slip` return HTTP `404` when the record or file is missing, and the standard JSON envelope with `UNAUTHORIZED` when unauthenticated.
 - `price.save` validates all 10 `RateKeys` are finite and `> 0`, `nightMinimum > 0`, and `a4Bulk.bw`/`a4Bulk.color` tiers have strictly increasing `from > 1` with `price > 0`. Existing orders keep their saved `quote` snapshot.

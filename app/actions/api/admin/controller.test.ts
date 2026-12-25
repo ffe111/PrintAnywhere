@@ -65,6 +65,20 @@ describe('admin order API', () => {
     assert.deepEqual(calls[0].body, { id: 'PA-1041', job: 'f1:0', printed: true })
   })
 
+  it('forwards an agreed price, or a refusal', async () => {
+    let href = routes.adminApi.setDiscount.href({ orderId: 'PA-1041' })
+    assert.equal((await send(href, 'POST', { total: 28 })).status, 200)
+    assert.equal((await send(href, 'POST', { total: null })).status, 200)
+    assert.deepEqual(calls.map(({ path, body }) => [path, body]), [
+      ['/order.setDiscount', { id: 'PA-1041', total: 28 }],
+      ['/order.setDiscount', { id: 'PA-1041', total: null }],
+    ])
+    for (let total of [0, -1, '28', undefined]) {
+      assert.equal((await send(href, 'POST', { total })).status, 400)
+    }
+    assert.equal(calls.length, 2)
+  })
+
   it('rejects incomplete input without calling the backend', async () => {
     let undo = routes.adminApi.undo.href({ orderId: 'PA-1041' })
     let printed = routes.adminApi.printed.href({ orderId: 'PA-1041' })

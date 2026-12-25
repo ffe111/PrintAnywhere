@@ -14,6 +14,7 @@ export const routes = route({
   }),
   adminApi: route('/api/admin', {
     orders: get('/orders'),
+    setDiscount: post('/orders/:orderId/discount'),
     reviewSlip: post('/orders/:orderId/slip-review'),
     advance: post('/orders/:orderId/advance'),
     undo: post('/orders/:orderId/undo'),
@@ -25,6 +26,7 @@ export const routes = route({
   orderApi: route('/api/orders', {
     create: post('/'),
     show: get('/:token'),
+    discount: put('/:token/discount'),
     slip: post('/:token/slip'),
     receive: put('/:token/receive'),
   }),

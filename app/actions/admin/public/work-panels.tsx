@@ -46,6 +46,15 @@ export function SlipPanel(
             ต้องได้รับ <strong>{formatBaht(order.quote.total)}</strong> บาท
           </p>
           <ul class="slip-hints">
+            {order.quote.discount && (
+              <li>
+                ลดให้แล้ว{' '}
+                <b>
+                  {formatBaht(order.quote.discount)} จาก{' '}
+                  {formatBaht(order.quote.total + order.quote.discount)} บาท
+                </b>
+              </li>
+            )}
             <li>
               ลูกค้าสั่งเมื่อ <b>{formatDateTime(order.createdAt)}</b>
             </li>
@@ -96,6 +105,101 @@ export function SlipPanel(
           )}
         </div>
       </div>
+    )
+  }
+}
+
+/** ใส่ยอดที่คุยกันใน LINE ปุ่มยืนยันอยู่แถบล่าง (form="discount-form") */
+export function DiscountPanel(handle: Handle<{ order: Order; onAgree: (total: number) => void }>) {
+  let draft: number | null = null
+
+  return () => {
+    let { order, onAgree } = handle.props
+    let regular = order.quote.total + (order.quote.discount ?? 0)
+    let agreed = order.discount === 'agreed' ? order.quote.total : null
+    let total = draft ?? agreed
+    return (
+      <>
+        <p class="big-note">
+          {order.discount === 'requested' ? (
+            <>
+              ลูกค้าจะทักมาใน LINE พร้อมเลข <strong>{order.id}</strong>
+            </>
+          ) : agreed === null ? (
+            'แจ้งลูกค้าว่าไม่ลดแล้ว รอลูกค้าจ่ายราคาปกติ เปลี่ยนใจใส่ราคาใหม่ได้'
+          ) : (
+            `ตกลงที่ ${formatBaht(agreed)} บาทแล้ว รอลูกค้าจ่าย แก้ได้จนกว่าจะแนบสลิป`
+          )}
+        </p>
+        <form
+          id="discount-form"
+          class="deal"
+          mix={on('submit', (event) => {
+            event.preventDefault()
+            onAgree(Number(new FormData(event.currentTarget).get('total')))
+          })}
+        >
+          <p>
+            ราคาปกติ
+            <span>
+              <b>{formatBaht(regular)}</b> บาท
+            </span>
+          </p>
+          <label>
+            ราคาที่ตกลงกัน
+            <span>
+              <input
+                type="number"
+                name="total"
+                inputMode="decimal"
+                min="0.01"
+                max={String(Math.round(regular * 100 - 1) / 100)}
+                step="0.01"
+                required
+                autoComplete="off"
+                defaultValue={agreed === null ? undefined : String(agreed)}
+                mix={on('input', (event) => {
+                  draft = event.currentTarget.valueAsNumber || null
+                  handle.update()
+                })}
+              />
+              บาท
+            </span>
+          </label>
+          <p role="status">
+            {total === null || total <= 0
+              ? 'ใส่ยอดสุดท้ายที่ลูกค้าต้องจ่าย ไม่รวมค่าส่ง'
+              : total >= regular
+                ? 'ต้องต่ำกว่าราคาปกติ'
+                : `ลดให้ ${formatBaht(regular - total)} บาท (${formatBaht(Math.round((1 - total / regular) * 100))}%)`}
+          </p>
+        </form>
+        <dl class="copy-list">
+          {order.files.map((file) => (
+            <div key={file.id}>
+              <dt>{file.name}</dt>
+              <dd>
+                {file.jobs
+                  .map((job) => `${formatBaht(sheetCount(job))} แผ่น · ${describeJob(job)}`)
+                  .join('\n')}
+              </dd>
+              <a
+                class="button"
+                href={routes.adminApi.file.href({ orderId: order.id, fileId: file.id })}
+                target="_blank"
+                rel="noreferrer"
+              >
+                เปิดไฟล์
+              </a>
+            </div>
+          ))}
+          <div>
+            <dt>เบอร์โทร</dt>
+            <dd>{order.customer.phone}</dd>
+            <CopyButton text={order.customer.phone} label="เบอร์โทร" />
+          </div>
+        </dl>
+      </>
     )
   }
 }

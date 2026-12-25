@@ -21,6 +21,17 @@ export default createController(routes.adminApi, {
       return respond(() => backend.listOrders(context.request.signal))
     },
 
+    async setDiscount(context) {
+      let body = await readJson(context.request)
+      let total = body?.total
+      if (total !== null && (typeof total !== 'number' || !(total > 0))) {
+        return failure('ราคาที่ตกลงกันต้องมากกว่า 0 บาท', 400)
+      }
+      return respond(() =>
+        backend.setDiscount(context.params.orderId, total, context.request.signal),
+      )
+    },
+
     async reviewSlip(context) {
       let body = await readJson(context.request)
       if (typeof body?.approved !== 'boolean') {

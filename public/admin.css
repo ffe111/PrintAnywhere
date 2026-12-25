@@ -808,6 +808,56 @@ button.mate:hover {
   font-weight: 600;
 }
 
+/* ตกลงราคา */
+.deal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 14px 32px;
+  max-width: 660px;
+  margin-bottom: 22px;
+  padding: 18px 22px;
+  border: 3px solid var(--edge);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.deal p {
+  color: var(--muted);
+}
+
+.deal b {
+  color: var(--text);
+  font: 700 46px/62px Kanit, sans-serif;
+}
+
+.deal label {
+  font-weight: 600;
+}
+
+.deal span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.deal input[type='number'] {
+  width: 190px;
+  min-height: 62px;
+  border: 3px solid var(--edge);
+  border-radius: 12px;
+  font: 700 38px/1 Kanit, sans-serif;
+  appearance: textfield;
+}
+
+.deal input::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+.deal [role='status'] {
+  width: 100%;
+}
+
 /* ไม่มีงานค้าง */
 .quiet {
   display: grid;
@@ -834,7 +884,7 @@ button.mate:hover {
 .board {
   display: grid;
   flex: 1;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   min-height: 0;
   padding: 18px;
@@ -1326,7 +1376,7 @@ button.mate:hover {
   }
 
   .board {
-    grid-template-columns: repeat(3, 84vw);
+    grid-template-columns: repeat(4, 84vw);
     scroll-snap-type: x mandatory;
   }
 

@@ -10,7 +10,7 @@ export const MAX_SLIP_MB = 10
 export const MAX_COPIES = 999
 
 export type OrderStatus =
-  /** ยังไม่แนบสลิป ร้านยังไม่เห็นออเดอร์นี้ */
+  /** ยังไม่แนบสลิป ร้านเห็นเฉพาะออเดอร์ที่ขอส่วนลด */
   | 'awaiting_payment'
   | 'slip_review'
   | 'slip_rejected'
@@ -18,6 +18,9 @@ export type OrderStatus =
   | 'ready'
   | 'delivering'
   | 'done'
+
+/** null คือไม่ได้ขอส่วนลด ร้านตอบได้จนกว่าลูกค้าจะแนบสลิป */
+export type Discount = 'requested' | 'agreed' | 'declined' | null
 
 export type RiderApp = 'lineman' | 'grab'
 
@@ -47,6 +50,11 @@ export interface OrderEvent {
   at: string
   type:
     | 'ordered'
+    | 'discount_requested'
+    | 'discount_agreed'
+    | 'discount_declined'
+    /** ลูกค้าไม่รอ จ่ายราคาปกติ */
+    | 'discount_cancelled'
     | 'slip_uploaded'
     | 'slip_approved'
     | 'slip_rejected'
@@ -56,7 +64,7 @@ export interface OrderEvent {
     | 'completed'
     /** แอดมินย้อนขั้นล่าสุด */
     | 'undone'
-  /** เหตุผลเมื่อสลิปไม่ผ่าน หรือวิธีรับที่ลูกค้าเลือก */
+  /** เหตุผลเมื่อสลิปไม่ผ่าน วิธีรับที่ลูกค้าเลือก หรือยอดที่ตกลงกัน */
   note?: string
 }
 
@@ -72,6 +80,7 @@ export interface Order {
   files: PrintFile[]
   /** ราคา ณ เวลาที่สั่ง ไม่เปลี่ยนตามการแก้ราคาภายหลัง */
   quote: Quote
+  discount: Discount
   events: OrderEvent[]
   /** รายการพิมพ์ที่ปริ้นแล้ว ใช้ค่าจาก jobKey() */
   printed: string[]
@@ -101,6 +110,11 @@ export function canChooseReceive(status: OrderStatus): boolean {
 
 export function canSubmitSlip(status: OrderStatus): boolean {
   return status === 'awaiting_payment' || status === 'slip_rejected'
+}
+
+/** รอร้านตอบเรื่องราคา ลูกค้ายังไม่ต้องจ่าย */
+export function isPricePending(order: Order): boolean {
+  return order.status === 'awaiting_payment' && order.discount === 'requested'
 }
 
 export function describeJob(job: PrintJob): string {

@@ -12,12 +12,16 @@ import controller from './actions/controller.tsx'
 import { assets, loadScriptEntry } from './assets.ts'
 import { routes } from './routes.ts'
 
+// ชื่อไฟล์ไม่มีเลขรุ่น เบราว์เซอร์ต้องถามทุกครั้งว่าไฟล์เปลี่ยนไหม ไม่อย่างนั้นหน้าใหม่จะใช้ CSS เก่า
+const cacheControl = 'no-cache'
+
 export const router = createRouter({
   middleware: [
-    staticFiles('./public', { index: false }),
+    staticFiles('./public', { index: false, cacheControl }),
     // PDF.js โหลดเมื่อลูกค้าเลือกไฟล์ PDF เท่านั้น
     staticFiles('./node_modules', {
       index: false,
+      cacheControl,
       filter: (path) => path.replaceAll('\\', '/').startsWith('pdfjs-dist/'),
     }),
     asyncContext(),

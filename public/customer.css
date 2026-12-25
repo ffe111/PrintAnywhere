@@ -342,6 +342,67 @@ input::-webkit-inner-spin-button {
   font-size: 14px;
 }
 
+/* ใบเสร็จกับปุ่มที่อยู่ใต้ใบเสร็จ */
+.receipt-side {
+  display: grid;
+  align-content: start;
+  align-self: start;
+  gap: 14px;
+}
+
+.receipt .receipt-discount :is(th, td) {
+  color: #c4262e;
+  font-weight: 600;
+}
+
+.receipt .receipt-discount small {
+  font-weight: 400;
+}
+
+.ask-discount {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 18px 12px 14px;
+  border: var(--edge);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 5px 0 var(--ink);
+  color: var(--ink);
+  font-size: 14px;
+  text-align: left;
+}
+
+.ask-discount:hover:not(:disabled) {
+  background: var(--yellow-soft);
+}
+
+.ask-discount:active:not(:disabled) {
+  box-shadow: 0 1px 0 var(--ink);
+  transform: translateY(4px);
+}
+
+.ask-discount b {
+  display: block;
+  font: 600 20px/1.35 Kanit, sans-serif;
+}
+
+/* ตราประทับแบบเดียวกับ "24 ชม." บนป้ายร้าน */
+.percent {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: var(--edge);
+  border-radius: 50%;
+  background: #d2232b;
+  color: #fff;
+  font: 700 27px/1 Kanit, sans-serif;
+  transform: rotate(-9deg);
+}
+
 .receipt-message {
   padding: 28px 0;
 }

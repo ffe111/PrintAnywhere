@@ -87,7 +87,9 @@ type QuoteLine struct {
 type Quote struct {
 	Lines        []QuoteLine `json:"lines"`
 	MinimumTopUp float64     `json:"minimumTopUp"`
-	Total        float64     `json:"total"`
+	// Discount is what the shop took off. Total already excludes it.
+	Discount float64 `json:"discount,omitempty"`
+	Total    float64 `json:"total"`
 }
 
 func DefaultPrices() PriceTable {

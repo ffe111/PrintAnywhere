@@ -16,6 +16,7 @@ const SAMPLE_ORDER: Order = {
   status: 'slip_review',
   customer: { name: 'ทดสอบ', phone: '080-000-0001' },
   receive: null,
+  discount: null,
   files: [
     {
       id: 'f1',
@@ -39,6 +40,15 @@ afterEach(() => {
 })
 
 describe('root controller', () => {
+  it('makes browsers check for new styles on every visit', async () => {
+    let url = new URL('/customer.css', 'http://localhost')
+    let response = await router.fetch(url)
+    assert.equal(response.headers.get('Cache-Control'), 'no-cache')
+
+    let headers = { 'If-None-Match': response.headers.get('ETag')! }
+    assert.equal((await router.fetch(new Request(url, { headers }))).status, 304)
+  })
+
   it('GET / returns the home page', async () => {
     process.env.BACKEND_URL = 'http://go.local'
     globalThis.fetch = async (input) => {

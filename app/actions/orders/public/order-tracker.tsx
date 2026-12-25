@@ -5,6 +5,7 @@ import {
   canChooseReceive,
   canSubmitSlip,
   describeJob,
+  isPricePending,
   MAX_SLIP_MB,
   RECEIVE_LABELS,
   type Order,
@@ -15,14 +16,16 @@ import {
 import { formatBaht, sheetCount } from '../../../shared/pricing.ts'
 import { SHOP } from '../../../shared/shop.ts'
 import { callApi, uploadForm } from '../../public/api.ts'
+import { AskDiscount } from '../../public/ask-discount.tsx'
 import { CopyButton } from '../../public/copy-button.tsx'
 import { KrudProgress } from '../../public/krud.tsx'
-import type { Mood } from '../../public/night-mate.tsx'
+import { NightMate, type Mood } from '../../public/night-mate.tsx'
 import { QuoteTable, ReceiptHead } from '../../public/receipt.tsx'
 import { RiderLogo } from '../../public/rider-logo.tsx'
 import { bangkokMinutes, skyAt } from '../../public/sky.ts'
 import { playStamp } from '../../public/sound.ts'
 import { Backdrop, Rider, ShopFront } from '../../public/street-art.tsx'
+import { LineChat } from './line-chat.tsx'
 import { SampleQr } from './sample-qr.tsx'
 import { ShopLocation } from './shop-location.tsx'
 
@@ -57,6 +60,7 @@ export const OrderTracker = clientEntry(
     let booking: 'customer' | 'shop' | null = bookingOf(order.receive)
     let changingReceive = false
     let receiveError = ''
+    let discountError = ''
     let stamped = false
     let sky = skyAt(bangkokMinutes(new Date(handle.props.now)))
 
@@ -108,6 +112,8 @@ export const OrderTracker = clientEntry(
         window.scrollTo({ top: 0 })
       } catch (error) {
         slipError = (error as Error).message
+        // ร้านอาจเพิ่งปรับราคา ให้ลูกค้าเห็นยอดล่าสุดทันที
+        order = await callApi<Order>(routes.orderApi.show.href(params)).catch(() => order)
       }
       busy = false
       handle.update()
@@ -131,6 +137,52 @@ export const OrderTracker = clientEntry(
       handle.update()
     }
 
+    /** ขอส่วนลด หรือเลิกรอแล้วจ่ายราคาปกติ */
+    async function setAskDiscount(requested: boolean) {
+      if (busy) return
+      busy = true
+      discountError = ''
+      handle.update()
+      try {
+        order = await callApi<Order>(routes.orderApi.discount.href(params), {
+          method: 'PUT',
+          body: { requested },
+        })
+        window.scrollTo({ top: 0 })
+      } catch (error) {
+        discountError = (error as Error).message
+      }
+      busy = false
+      handle.update()
+    }
+
+    function renderDiscount() {
+      return (
+        <section class="card payment" aria-labelledby="discount-title">
+          <h2 id="discount-title">คุยราคาแล้วค่อยจ่าย</h2>
+          <div class="payment-body">
+            <div class="payment-qr">
+              <div class="deal-art" aria-hidden="true">
+                <NightMate mood="awake" />
+                <span class="percent">%</span>
+              </div>
+              <strong>{formatBaht(order.quote.total)} บาท</strong>
+              <span>ราคาปกติ ยังไม่รวมค่าส่ง</span>
+            </div>
+            <LineChat order={order} />
+          </div>
+          <button
+            type="button"
+            class="skip-waiting"
+            disabled={busy}
+            mix={on('click', () => void setAskDiscount(false))}
+          >
+            ไม่รอแล้ว จ่าย {formatBaht(order.quote.total)} บาทเลย
+          </button>
+        </section>
+      )
+    }
+
     function renderPayment() {
       return (
         <section class="card payment" aria-labelledby="payment-title">
@@ -149,6 +201,7 @@ export const OrderTracker = clientEntry(
                 void submitSlip(event.currentTarget)
               })}
             >
+              <input type="hidden" name="total" value={String(order.quote.total)} />
               <label class="slip-picker">
                 {slipPreview ? (
                   <img src={slipPreview} alt="สลิปที่เลือก กดเพื่อเปลี่ยนรูป" />
@@ -439,7 +492,9 @@ export const OrderTracker = clientEntry(
 
           <div class="track-body">
             <div class="track-main">
-              {canSubmitSlip(order.status) && renderPayment()}
+              {isPricePending(order)
+                ? renderDiscount()
+                : canSubmitSlip(order.status) && renderPayment()}
               {renderReceive()}
               <section class="card keep-link" aria-labelledby="link-title">
                 <h2 id="link-title">เก็บลิงก์นี้ไว้</h2>
@@ -448,21 +503,31 @@ export const OrderTracker = clientEntry(
               </section>
             </div>
 
-            <div class="receipt">
-              <ReceiptHead kind={`ออเดอร์ ${order.id}`} />
-              <ul class="receipt-files">
-                {order.files.map((file) => (
-                  <li key={file.id}>
-                    <b>{file.name}</b>
-                    {file.jobs.map((job) => (
-                      <small key={job.pageRange}>
-                        หน้า {job.pageRange} · {describeJob(job)} · {sheetCount(job)} แผ่น
-                      </small>
-                    ))}
-                  </li>
-                ))}
-              </ul>
-              <QuoteTable quote={order.quote} nightMinimum={handle.props.nightMinimum} />
+            <div class="receipt-side">
+              <div class="receipt">
+                <ReceiptHead kind={`ออเดอร์ ${order.id}`} />
+                <ul class="receipt-files">
+                  {order.files.map((file) => (
+                    <li key={file.id}>
+                      <b>{file.name}</b>
+                      {file.jobs.map((job) => (
+                        <small key={job.pageRange}>
+                          หน้า {job.pageRange} · {describeJob(job)} · {sheetCount(job)} แผ่น
+                        </small>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+                <QuoteTable quote={order.quote} nightMinimum={handle.props.nightMinimum} />
+              </div>
+              {order.status === 'awaiting_payment' && !order.discount && (
+                <AskDiscount disabled={busy} onAsk={() => void setAskDiscount(true)} />
+              )}
+              {discountError && (
+                <p class="form-error" role="alert">
+                  {discountError}
+                </p>
+              )}
             </div>
           </div>
         </main>
@@ -475,6 +540,8 @@ export const OrderTracker = clientEntry(
 function nightMate(order: Order): [mood: Mood, says: string] {
   switch (order.status) {
     case 'awaiting_payment':
+      if (order.discount === 'requested') return ['awake', 'ทักมาคุยราคากันได้เลย']
+      if (order.discount === 'agreed') return ['happy', 'ลดให้แล้ว โอนมาได้เลย']
       return ['awake', 'โอนแล้วแนบสลิปมาได้เลย พี่รออยู่']
     case 'slip_review':
       return ['awake', 'ได้รับแล้ว ขอดูสลิปแป๊บนะ']
@@ -498,8 +565,21 @@ function bookingOf(receive: Receive | null) {
 function headline(order: Order): [title: string, detail?: string] {
   let needsReceive = 'เลือกวิธีรับเอกสารด้านล่างได้เลย'
   switch (order.status) {
-    case 'awaiting_payment':
-      return [`จ่ายค่าปริ้น ${formatBaht(order.quote.total)} บาท`, 'ร้านเริ่มงานหลังได้รับสลิป']
+    case 'awaiting_payment': {
+      let total = formatBaht(order.quote.total)
+      if (order.discount === 'requested') {
+        return ['รอร้านตอบเรื่องราคา', `ราคาปกติ ${total} บาท ยังไม่ต้องจ่าย`]
+      }
+      if (order.discount === 'agreed') {
+        return [`ร้านลดให้แล้ว เหลือ ${total} บาท`, 'ร้านเริ่มงานหลังได้รับสลิป']
+      }
+      return [
+        `จ่ายค่าปริ้น ${total} บาท`,
+        order.discount === 'declined'
+          ? 'งานนี้ร้านลดราคาให้ไม่ได้ ถ้าโอเคกับราคาปกติ จ่ายได้เลย'
+          : 'ร้านเริ่มงานหลังได้รับสลิป',
+      ]
+    }
     case 'slip_review':
       return ['ส่งงานแล้ว รอร้านตรวจสลิป', order.receive ? undefined : needsReceive]
     case 'slip_rejected': {

@@ -13,6 +13,7 @@ import { formatBaht, quote, sheetCount, type Paper, type PriceTable } from '../.
 import { effectiveSettings, isPhoto, toJobs, toSheets, type PageSettings } from '../../shared/sheets.ts'
 import { SHOP } from '../../shared/shop.ts'
 import { uploadForm } from './api.ts'
+import { AskDiscount } from './ask-discount.tsx'
 import { KrudProgress } from './krud.tsx'
 import { orderEvents, setOrderStarted } from './order-launcher.ts'
 import { PagePreview } from './page-preview.tsx'
@@ -40,6 +41,8 @@ export const OrderFlow = clientEntry(
     let rejected: { name: string; reason: string }[] = []
     let opening = 0
     let step: 'settings' | 'summary' | 'contact' = 'settings'
+    /** ขอคุยราคากับร้านก่อนจ่าย */
+    let askDiscount = false
     /** เปอร์เซ็นต์ที่ส่งแล้ว ระหว่างส่งออเดอร์ */
     let sending: number | null = null
     let sendError = ''
@@ -138,6 +141,7 @@ export const OrderFlow = clientEntry(
       if (sending !== null) return
       let data = new FormData(form)
       data.set('settings', JSON.stringify(files.map((file) => file.pages)))
+      if (askDiscount) data.set('askDiscount', 'true')
       for (let { file } of files) data.append('files', file)
 
       sending = 0
@@ -456,7 +460,7 @@ export const OrderFlow = clientEntry(
           >
             <header class="order-head">
               <h2 id="order-dialog-title">
-                {step === 'contact' ? 'ข้อมูลติดต่อ' : step === 'summary' ? 'ตรวจงานพิมพ์' : files.length > 0 ? 'ตั้งค่าการพิมพ์' : 'อัพโหลดไฟล์'}
+                {step === 'contact' ? (askDiscount ? 'ขอส่วนลดกับร้าน' : 'ข้อมูลติดต่อ') : step === 'summary' ? 'ตรวจงานพิมพ์' : files.length > 0 ? 'ตั้งค่าการพิมพ์' : 'อัพโหลดไฟล์'}
               </h2>
               {files.length > 0 && step === 'settings' && (
                 <button
@@ -504,9 +508,20 @@ export const OrderFlow = clientEntry(
                     ))}
                   </div>
                   )}
-                  <div class="receipt">
-                    <ReceiptHead kind="สรุปราคา" />
-                    <QuoteTable quote={price} nightMinimum={handle.props.prices.nightMinimum} />
+                  <div class="receipt-side">
+                    <div class="receipt">
+                      <ReceiptHead kind="สรุปราคา" />
+                      <QuoteTable quote={price} nightMinimum={handle.props.prices.nightMinimum} />
+                    </div>
+                    {step === 'summary' && (
+                      <AskDiscount
+                        onAsk={() => {
+                          askDiscount = true
+                          step = 'contact'
+                          handle.update()
+                        }}
+                      />
+                    )}
                   </div>
                 </>
               ) : (
@@ -565,7 +580,9 @@ export const OrderFlow = clientEntry(
                         disabled={sending !== null}
                       >
                         {sending === null
-                          ? 'ยืนยันสั่งพิมพ์'
+                          ? askDiscount
+                            ? 'ส่งให้ร้านดูราคา'
+                            : 'ยืนยันสั่งพิมพ์'
                           : sending < 100
                             ? `กำลังส่งไฟล์ ${sending}%`
                             : 'กำลังตรวจไฟล์'}
@@ -576,6 +593,7 @@ export const OrderFlow = clientEntry(
                         type="button"
                         class="button primary"
                         mix={on('click', () => {
+                          askDiscount = false
                           step = 'contact'
                           handle.update()
                         })}
@@ -664,7 +682,11 @@ export const OrderFlow = clientEntry(
               title="เบอร์โทร 9-10 หลัก"
             />
           </label>
-          <p>ร้านใช้ติดต่อเรื่องงานนี้ ขั้นต่อไปคือสแกนจ่ายและแนบสลิป แล้วค่อยเลือกวิธีรับเอกสาร</p>
+          <p>
+            {askDiscount
+              ? 'ขั้นต่อไปคือคุยราคากับร้านใน LINE ยังไม่ต้องจ่ายเงิน ถ้าไม่อยากรอ จ่ายราคาปกติได้ตลอด'
+              : 'ร้านใช้ติดต่อเรื่องงานนี้ ขั้นต่อไปคือสแกนจ่ายและแนบสลิป แล้วค่อยเลือกวิธีรับเอกสาร'}
+          </p>
           {sending !== null && <KrudProgress percent={sending} label="ส่งไฟล์ให้ร้าน" />}
           {sendError && (
             <p class="form-error" role="alert">

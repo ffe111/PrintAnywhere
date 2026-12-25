@@ -51,6 +51,7 @@ func Mount(mux *httpmux.Mux, am *arpc.Manager, deps Dependencies) {
 	mux.Handle("POST /price.get", am.Handler(apiprice.Get))
 	mux.HandleFunc("POST /order.create", orderSvc.Create)
 	mux.Handle("POST /order.getByToken", am.Handler(apiorder.GetByToken))
+	mux.Handle("POST /order.requestDiscount", am.Handler(apiorder.RequestDiscount))
 	mux.HandleFunc("POST /order.submitSlip", orderSvc.SubmitSlip)
 	mux.Handle("POST /order.chooseReceive", am.Handler(apiorder.ChooseReceive))
 
@@ -59,6 +60,7 @@ func Mount(mux *httpmux.Mux, am *arpc.Manager, deps Dependencies) {
 	admin.Handle("POST /auth.me", am.Handler(apiauth.Me))
 	admin.Handle("POST /order.list", am.Handler(apiorder.List))
 	admin.Handle("POST /order.get", am.Handler(apiorder.Get))
+	admin.Handle("POST /order.setDiscount", am.Handler(apiorder.SetDiscount))
 	admin.Handle("POST /order.reviewSlip", am.Handler(apiorder.ReviewSlip))
 	admin.Handle("POST /order.advance", am.Handler(apiorder.Advance))
 	admin.Handle("POST /order.undo", am.Handler(apiorder.Undo))

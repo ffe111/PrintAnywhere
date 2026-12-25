@@ -45,6 +45,15 @@ export function QuoteTable(handle: Handle<{ quote: Quote; nightMinimum: number }
               <td>{formatBaht(quote.minimumTopUp)}</td>
             </tr>
           )}
+          {quote.discount && (
+            <tr class="receipt-discount">
+              <th scope="row">
+                ส่วนลดจากร้าน
+                <small>ราคาปกติ {formatBaht(quote.total + quote.discount)} บาท</small>
+              </th>
+              <td>-{formatBaht(quote.discount)}</td>
+            </tr>
+          )}
         </tbody>
         <tfoot>
           <tr>

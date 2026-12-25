@@ -481,6 +481,125 @@ func TestListPaginationSortAndPriceSnapshot(t *testing.T) {
 	assert.Equal(t, beforeTotal, afterOrder.Quote.Total)
 }
 
+func TestDiscount(t *testing.T) {
+	env := newTestEnv(t)
+	page := pricing.PageSettings{Paper: pricing.PaperA4, Color: pricing.ColorBW, Sides: 1, Copies: 10}
+
+	post := func(path string, body map[string]any, token string) (apiorder.Order, string) {
+		t.Helper()
+		_, res := env.postJSON(t, path, body, token)
+		if !res.OK {
+			return apiorder.Order{}, res.Error.Code
+		}
+		var order apiorder.Order
+		require.NoError(t, json.Unmarshal(res.Result, &order))
+		return order, ""
+	}
+	listed := func() []apiorder.Order {
+		t.Helper()
+		_, res := env.postJSON(t, "/order.list", map[string]any{}, env.token)
+		var list apiorder.ListResult
+		require.NoError(t, json.Unmarshal(res.Result, &list))
+		return list.Items
+	}
+
+	tok := env.createOrder(t, "มินตรา", "0800000001", [][]pricing.PageSettings{{page}}, samplePDF, "a.pdf")
+	order, code := post("/order.getByToken", map[string]any{"token": tok}, "")
+	require.Empty(t, code)
+	assert.Nil(t, order.Discount)
+	assert.Empty(t, listed())
+	id := order.ID
+
+	_, code = post("/order.setDiscount", map[string]any{"id": id, "total": 30}, env.token)
+	assert.Equal(t, "CONFLICT", code, "the shop cannot change a price nobody asked about")
+
+	// ขอแล้วร้านเห็น ยกเลิกแล้วหายไป
+	order, code = post("/order.requestDiscount", map[string]any{"token": tok, "requested": true}, "")
+	require.Empty(t, code)
+	assert.Equal(t, "requested", *order.Discount)
+	require.Len(t, listed(), 1)
+	order, code = post("/order.requestDiscount", map[string]any{"token": tok, "requested": true}, "")
+	require.Empty(t, code)
+	assert.Len(t, order.Events, 2, "asking twice is one request")
+	order, code = post("/order.requestDiscount", map[string]any{"token": tok, "requested": false}, "")
+	require.Empty(t, code)
+	assert.Nil(t, order.Discount)
+	assert.Empty(t, listed())
+	_, code = post("/order.requestDiscount", map[string]any{"token": tok, "requested": true}, "")
+	require.Empty(t, code)
+
+	_, code = post("/order.setDiscount", map[string]any{"id": id, "total": 40}, "")
+	assert.Equal(t, "UNAUTHORIZED", code)
+	for _, total := range []float64{0, -5} {
+		_, code = post("/order.setDiscount", map[string]any{"id": id, "total": total}, env.token)
+		assert.Equal(t, "VALIDATION", code)
+	}
+	_, code = post("/order.setDiscount", map[string]any{"id": id, "total": 50}, env.token)
+	assert.Equal(t, "INVALID_REQUEST", code)
+
+	order, code = post("/order.setDiscount", map[string]any{"id": id, "total": 40.5}, env.token)
+	require.Empty(t, code)
+	assert.Equal(t, "agreed", *order.Discount)
+	assert.Equal(t, 40.5, order.Quote.Total)
+	assert.Equal(t, 9.5, order.Quote.Discount)
+	assert.Equal(t, "40.5", order.Events[len(order.Events)-1].Note)
+
+	// แก้ราคาซ้ำคิดจากราคาปกติเสมอ และย้อนกลับได้ราคาเดิม
+	order, code = post("/order.setDiscount", map[string]any{"id": id, "total": 45}, env.token)
+	require.Empty(t, code)
+	assert.Equal(t, 5.0, order.Quote.Discount)
+	order, code = post("/order.undo", map[string]any{"id": id, "eventAt": order.Events[len(order.Events)-1].At}, env.token)
+	require.Empty(t, code)
+	assert.Equal(t, "awaiting_payment", order.Status)
+	assert.Equal(t, "requested", *order.Discount)
+	assert.Equal(t, 50.0, order.Quote.Total)
+	assert.Zero(t, order.Quote.Discount)
+
+	order, code = post("/order.setDiscount", map[string]any{"id": id, "total": 45}, env.token)
+	require.Empty(t, code)
+	_, code = post("/order.requestDiscount", map[string]any{"token": tok, "requested": false}, "")
+	assert.Equal(t, "CONFLICT", code)
+
+	// ลูกค้าเห็นยอดเก่าอยู่ ต้องดูยอดใหม่ก่อน
+	slip := []struct {
+		field, name string
+		data        []byte
+	}{{"slip", "slip.png", samplePNG}}
+	_, res := env.postMultipart(t, "/order.submitSlip", map[string]string{"token": tok, "total": "50"}, slip)
+	require.False(t, res.OK)
+	assert.Equal(t, "CONFLICT", res.Error.Code)
+	order, _ = post("/order.getByToken", map[string]any{"token": tok}, "")
+	assert.Equal(t, "awaiting_payment", order.Status)
+	_, res = env.postMultipart(t, "/order.submitSlip", map[string]string{"token": tok, "total": "45"}, slip)
+	require.True(t, res.OK, "err=%v", res.Error)
+	_, code = post("/order.setDiscount", map[string]any{"id": id, "total": 10}, env.token)
+	assert.Equal(t, "CONFLICT", code, "the price is final once a slip is in")
+
+	// ขอตั้งแต่ตอนสั่ง ร้านไม่ลด
+	settings, _ := json.Marshal([][]pricing.PageSettings{{page}})
+	_, res = env.postMultipart(t, "/order.create", map[string]string{
+		"name": "ธีรภัทร", "phone": "0800000002", "settings": string(settings), "askDiscount": "true",
+	}, []struct {
+		field, name string
+		data        []byte
+	}{{"files", "b.pdf", samplePDF}})
+	require.True(t, res.OK, "err=%v", res.Error)
+	var created apiorder.CreateResult
+	require.NoError(t, json.Unmarshal(res.Result, &created))
+	order, _ = post("/order.getByToken", map[string]any{"token": created.Token}, "")
+	assert.Equal(t, "requested", *order.Discount)
+	order, code = post("/order.setDiscount", map[string]any{"id": order.ID, "total": nil}, env.token)
+	require.Empty(t, code)
+	assert.Equal(t, "declined", *order.Discount)
+	assert.Equal(t, 50.0, order.Quote.Total)
+	assert.Len(t, listed(), 2)
+
+	// ตอบแล้วแต่ไม่จ่าย ไม่ค้างในคิวตลอดไป
+	_, err := env.db.Exec(`update orders set created_at = now() - interval '3 days' where id = $1`, order.ID)
+	require.NoError(t, err)
+	assert.Len(t, listed(), 1)
+}
+
 func TestLoginRateLimitAndProxyTrust(t *testing.T) {
 	t.Run("limits per username across IPs and unlocks after lockout", func(t *testing.T) {
 		var mu sync.Mutex

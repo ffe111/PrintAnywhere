@@ -2,24 +2,32 @@
 
 import type { Order, OrderEvent, OrderStatus } from '../../../shared/order.ts'
 
-export type Stage = 'slip' | 'print' | 'handover' | 'customer' | 'done'
+export type Stage = 'slip' | 'print' | 'handover' | 'discount' | 'customer' | 'done'
 
-/** กลุ่มที่ร้านต้องลงมือทำ เรียงตามลำดับที่ควรทำ */
-export const WORK_STAGES = ['slip', 'print', 'handover'] as const
+/** กลุ่มที่ร้านต้องลงมือทำ เรียงตามลำดับที่ควรทำ งานที่จ่ายแล้วมาก่อนคนที่ยังต่อราคา */
+export const WORK_STAGES = ['slip', 'print', 'handover', 'discount'] as const
 
 export const STAGE_LABELS: Record<Stage, string> = {
   slip: 'ตรวจสลิป',
   print: 'ต้องปริ้น',
   handover: 'ส่งมอบ',
+  discount: 'ขอส่วนลด',
   customer: 'รอลูกค้า',
   done: 'เสร็จแล้ว',
 }
 
 /** รอเกินกี่นาทีจึงเตือนเป็นสีแดง */
-const LATE_AFTER: Partial<Record<Stage, number>> = { slip: 10, print: 30, handover: 30 }
+const LATE_AFTER: Partial<Record<Stage, number>> = {
+  slip: 10,
+  print: 30,
+  handover: 30,
+  discount: 10,
+}
 
 export function stageOf(order: Order): Stage {
   switch (order.status) {
+    case 'awaiting_payment':
+      return order.discount === 'requested' ? 'discount' : 'customer'
     case 'slip_review':
       return 'slip'
     case 'printing':
@@ -36,7 +44,7 @@ export function stageOf(order: Order): Stage {
 }
 
 const ENTERED_BY: Record<OrderStatus, OrderEvent['type'][]> = {
-  awaiting_payment: ['ordered'],
+  awaiting_payment: ['ordered', 'discount_requested'],
   slip_review: ['slip_uploaded'],
   slip_rejected: ['slip_rejected'],
   printing: ['slip_approved'],

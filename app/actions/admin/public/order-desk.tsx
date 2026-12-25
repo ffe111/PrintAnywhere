@@ -4,6 +4,7 @@ import { routes } from '../../../routes.ts'
 import {
   describeJob,
   describeReceive,
+  isPricePending,
   jobKey,
   nextStatus,
   RECEIVE_LABELS,
@@ -30,6 +31,7 @@ import {
 } from './queue.ts'
 import {
   CustomerPanel,
+  DiscountPanel,
   HandoverPanel,
   PrintPanel,
   SlipPanel,
@@ -123,8 +125,8 @@ export const OrderDesk = clientEntry(
         if (startedAt === revision) {
           let arrived = latest.find(
             (order) =>
-              order.status === 'slip_review' &&
-              orders.find((known) => known.id === order.id)?.status !== 'slip_review',
+              needsReply(order) &&
+              !orders.some((known) => known.id === order.id && stageOf(known) === stageOf(order)),
           )
           orders = latest
           now = Date.now()
@@ -233,6 +235,13 @@ export const OrderDesk = clientEntry(
       return finish(order, href, { from: order.status }, message)
     }
 
+    /** total เป็น null เมื่อไม่ลด */
+    function setDiscount(order: Order, total: number | null) {
+      let href = routes.adminApi.setDiscount.href({ orderId: order.id })
+      let message = total === null ? 'แจ้งว่าไม่ลดราคา' : `ลดเหลือ ${formatBaht(total)} บาท`
+      return finish(order, href, { total }, message)
+    }
+
     function review(order: Order, reason?: string) {
       let href = routes.adminApi.reviewSlip.href({ orderId: order.id })
       return reason === undefined
@@ -308,7 +317,7 @@ export const OrderDesk = clientEntry(
             <span class={isLate(order, now) ? 'wait late' : 'wait'}>{waitText(order, now)}</span>
             <small>
               {formatBaht(totalSheets(order))} แผ่น ·{' '}
-              {order.receive ? RECEIVE_LABELS[order.receive.method] : 'ยังไม่เลือกวิธีรับ'}
+              {receiveText(order)}
             </small>
             <small>{formatBaht(order.quote.total)} บาท</small>
           </button>
@@ -372,6 +381,25 @@ export const OrderDesk = clientEntry(
     }
 
     function renderActions(order: Order) {
+      if (order.status === 'awaiting_payment') {
+        return (
+          <>
+            {order.discount !== 'declined' && (
+              <button
+                type="button"
+                class="button reject-toggle"
+                disabled={busy}
+                mix={on('click', () => void setDiscount(order, null))}
+              >
+                ไม่ลด <kbd>2</kbd>
+              </button>
+            )}
+            <button type="submit" form="discount-form" class="action" disabled={busy}>
+              {isPricePending(order) ? 'ใช้ราคานี้' : 'แก้ราคา'} <kbd>1</kbd>
+            </button>
+          </>
+        )
+      }
       if (order.status === 'slip_review') {
         return (
           <>
@@ -431,6 +459,11 @@ export const OrderDesk = clientEntry(
     function renderDesk(order: Order) {
       let stage = stageOf(order)
       let current = order.status === 'done' ? 3 : order.status === 'printing' ? 1 : nextStatus(order) || order.status === 'ready' ? 2 : 0
+      let steps = ['สลิป', 'ปริ้น', 'ส่งมอบ']
+      if (order.discount) {
+        steps.unshift('ราคา')
+        if (order.status !== 'awaiting_payment') current++
+      }
       let actions = renderActions(order)
       return (
         <main class="desk" key={order.id} aria-labelledby="desk-title">
@@ -448,12 +481,12 @@ export const OrderDesk = clientEntry(
             <h1 id="desk-title">{order.customer.name}</h1>
             <span>{order.id}</span>
             <a href={`tel:${order.customer.phone.replaceAll('-', '')}`}>{order.customer.phone}</a>
-            <span>{order.receive ? describeReceive(order.receive) : 'ยังไม่เลือกวิธีรับ'}</span>
+            <span>{order.receive ? describeReceive(order.receive) : receiveText(order)}</span>
             <button type="button" class="link" mix={on('click', () => history.showModal())}>
               ประวัติออเดอร์
             </button>
             <ol class="path" aria-label="ขั้นของงาน">
-              {['สลิป', 'ปริ้น', 'ส่งมอบ'].map((step, index) => (
+              {steps.map((step, index) => (
                 <li
                   key={step}
                   data-state={index < current ? 'past' : index === current ? 'now' : undefined}
@@ -465,7 +498,12 @@ export const OrderDesk = clientEntry(
             </ol>
           </header>
           <div class="desk-body">
-            {stage === 'slip' ? (
+            {order.status === 'awaiting_payment' ? (
+              <DiscountPanel
+                order={order}
+                onAgree={(total) => void setDiscount(order, total)}
+              />
+            ) : stage === 'slip' ? (
               <SlipPanel
                 order={order}
                 verdict={verdict}
@@ -526,12 +564,16 @@ export const OrderDesk = clientEntry(
                         <li>
                           ต้องได้รับ <b>{formatBaht(order.quote.total)} บาท</b>
                         </li>
+                      ) : stage === 'discount' ? (
+                        <li>
+                          ราคาปกติ <b>{formatBaht(order.quote.total)} บาท</b>
+                        </li>
                       ) : (
                         <li>{order.receive && describeReceive(order.receive)}</li>
                       )}
                     </ul>
                     <button type="button" class="button primary" mix={on('click', () => open(order.id))}>
-                      {stage === 'slip' ? 'ตรวจสลิป' : stage === 'print' ? 'เปิดใบงาน' : order.status === 'delivering' ? 'ดูการส่ง' : 'ส่งมอบ'}
+                      {stage === 'slip' ? 'ตรวจสลิป' : stage === 'discount' ? 'ตอบราคา' : stage === 'print' ? 'เปิดใบงาน' : order.status === 'delivering' ? 'ดูการส่ง' : 'ส่งมอบ'}
                     </button>
                   </article>
                 ))}
@@ -630,7 +672,9 @@ export const OrderDesk = clientEntry(
                   ก๊อกๆ!
                 </span>
                 <p>
-                  <b>{knock.customer.name} แนบสลิปแล้ว</b>
+                  <b>
+                    {knock.customer.name} {isPricePending(knock) ? 'ขอส่วนลด' : 'แนบสลิปแล้ว'}
+                  </b>
                   {formatBaht(knock.quote.total)} บาท · {formatBaht(totalSheets(knock))} แผ่น
                 </p>
                 <button
@@ -663,10 +707,21 @@ export const OrderDesk = clientEntry(
   },
 )
 
+/** งานที่ลูกค้าเพิ่งส่งมาและรอร้านตอบ */
+function needsReply(order: Order): boolean {
+  return order.status === 'slip_review' || isPricePending(order)
+}
+
+function receiveText(order: Order): string {
+  if (order.receive) return RECEIVE_LABELS[order.receive.method]
+  return order.status === 'awaiting_payment' ? 'ยังไม่จ่าย' : 'ยังไม่เลือกวิธีรับ'
+}
+
 function waitText(order: Order, now: number): string {
   if (order.status === 'delivering') return 'กำลังส่ง'
   if (order.status === 'slip_rejected') return 'รอสลิปใหม่'
   if (order.status === 'done') return 'เสร็จแล้ว'
+  if (order.status === 'awaiting_payment' && !isPricePending(order)) return 'รอจ่ายเงิน'
   return `รอ ${waitedMinutes(order, now)} นาที`
 }
 

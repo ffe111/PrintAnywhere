@@ -65,6 +65,7 @@ export default createController(routes.orderApi, {
             phone,
             files: uploads,
             settings,
+            askDiscount: form.get('askDiscount') === 'true',
             signal: context.request.signal,
           }),
         201,
@@ -88,7 +89,24 @@ export default createController(routes.orderApi, {
         return failure('สลิปต้องเป็นรูป JPG หรือ PNG', 400)
       }
 
-      return respond(() => backend.submitSlip(context.params.token, slip, context.request.signal))
+      let seenTotal = form.get('total')
+      return respond(() =>
+        backend.submitSlip(
+          context.params.token,
+          slip,
+          typeof seenTotal === 'string' ? seenTotal : null,
+          context.request.signal,
+        ),
+      )
+    },
+
+    async discount(context) {
+      let body = await readJson(context.request)
+      let requested = body?.requested
+      if (typeof requested !== 'boolean') return failure('ต้องระบุว่าขอหรือยกเลิกส่วนลด', 400)
+      return respond(() =>
+        backend.requestDiscount(context.params.token, requested, context.request.signal),
+      )
     },
 
     async receive(context) {
