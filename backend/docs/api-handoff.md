@@ -33,7 +33,7 @@ All JSON endpoints and upload errors return:
   ```
 - Unknown error (`HTTP 200`): `code: "INTERNAL_SERVER_ERROR"`.
 
-Common error codes: `VALIDATION`, `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `NOT_FOUND`, `CONFLICT`, `INVALID_REQUEST`, `FILE_TOO_LARGE`, `UNAVAILABLE`, `INTERNAL_SERVER_ERROR`.
+Common error codes: `VALIDATION`, `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `TOO_MANY_REQUESTS`, `NOT_FOUND`, `CONFLICT`, `INVALID_REQUEST`, `FILE_TOO_LARGE`, `UNAVAILABLE`, `INTERNAL_SERVER_ERROR`.
 
 Do not treat `HTTP 200` alone as success; always check `body.ok`.
 
@@ -46,6 +46,8 @@ Authorization: Bearer <accessToken>
 ```
 
 Session tokens are opaque random values stored as SHA-256 hashes in PostgreSQL (`admin_sessions`) with TTL controlled by `SESSION_TTL`.
+
+`POST /auth.login` enforces failed-login rate limiting per username and per client IP (default: 5 failures within 1 minute locks out for 1 minute and returns `TOO_MANY_REQUESTS`, mapped to HTTP `429` by the Remix BFF). Client IP is read from the rightmost valid `X-Forwarded-For` entry or `X-Real-Ip` only when `TRUST_PROXY=true`; otherwise `RemoteAddr` is used. Unknown usernames run a dummy Argon2id comparison (bounded to 4 concurrent hashes) before responding with `INVALID_CREDENTIALS`. In `docker-compose.yml`, database credentials are passed via `PGUSER`/`PGPASSWORD`/`PGDATABASE` so special characters in passwords do not break URL parsing.
 
 ## Public Endpoints
 
