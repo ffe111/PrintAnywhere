@@ -37,3 +37,57 @@ export function Document(handle: Handle<DocumentProps>) {
     )
   }
 }
+
+function ServiceErrorPage(
+  handle: Handle<{ title?: string; heading?: string; message: string; retryHref: string }>,
+) {
+  return () => {
+    let {
+      title = 'ระบบขัดข้องชั่วคราว | PrintAnywhere',
+      heading = 'เชื่อมต่อระบบไม่ได้ชั่วคราว',
+      message,
+      retryHref,
+    } = handle.props
+    return (
+      <Document title={title}>
+        <main
+          style={{
+            maxWidth: '460px',
+            margin: '64px auto',
+            padding: '24px',
+            background: 'var(--surface)',
+            border: '1px solid var(--line)',
+            borderRadius: '12px',
+            display: 'grid',
+            gap: '12px',
+          }}
+        >
+          <h1>{heading}</h1>
+          <p role="alert">{message}</p>
+          <a class="button primary" href={retryHref}>
+            ลองใหม่อีกครั้ง
+          </a>
+        </main>
+      </Document>
+    )
+  }
+}
+
+export function renderServiceError(
+  context: { url: URL; render: (node: RemixNode, init?: ResponseInit) => Response },
+  error: { message: string; status: number },
+  options: { title?: string; heading?: string; headers?: HeadersInit } = {},
+): Response {
+  return context.render(
+    <ServiceErrorPage
+      title={options.title}
+      heading={options.heading}
+      message={error.message}
+      retryHref={context.url.pathname + context.url.search}
+    />,
+    {
+      status: error.status,
+      headers: options.headers ?? { 'Cache-Control': 'no-store' },
+    },
+  )
+}

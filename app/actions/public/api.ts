@@ -1,3 +1,13 @@
+export class ApiError extends Error {
+  status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 /** เรียก API แล้วคืน JSON ถ้าไม่สำเร็จจะ throw ข้อความที่แสดงให้ผู้ใช้อ่านได้ */
 export async function callApi<T>(
   href: string,
@@ -17,7 +27,7 @@ export async function callApi<T>(
   }
   if (!response.ok) {
     let body = await response.json().catch(() => null)
-    throw new Error(body?.message ?? 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง')
+    throw new ApiError(body?.message ?? 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง', response.status)
   }
   return response.status === 204 ? (undefined as T) : response.json()
 }
@@ -37,7 +47,7 @@ export function uploadForm<T>(
     })
     request.addEventListener('load', () => {
       if (request.status >= 200 && request.status < 300) resolve(request.response)
-      else reject(new Error(request.response?.message ?? 'ส่งไม่สำเร็จ ลองใหม่อีกครั้ง'))
+      else reject(new ApiError(request.response?.message ?? 'ส่งไม่สำเร็จ ลองใหม่อีกครั้ง', request.status))
     })
     request.addEventListener('error', () => {
       reject(new Error('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่'))
