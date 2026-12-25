@@ -17,6 +17,7 @@ import { RollingNumber } from '../../public/rolling-number.tsx'
 import { playKnock, playStamp, playTick } from '../../public/sound.ts'
 import { AdminHeader } from './admin-header.tsx'
 import { acceptsShortcut, HoldButton } from './hold-button.tsx'
+import { OrderAside, ReceiveMark } from './order-aside.tsx'
 import { OrderHistory } from './order-history.tsx'
 import {
   isLate,
@@ -352,9 +353,15 @@ export const OrderDesk = clientEntry(
             <strong>{order.customer.name}</strong>
             <span class={isLate(order, now) ? 'wait late' : 'wait'}>{waitText(order, now)}</span>
             <small>
-              {term
-                ? STAGE_LABELS[stageOf(order)]
-                : `${formatBaht(totalSheets(order))} แผ่น · ${receiveText(order)}`}
+              {term ? (
+                STAGE_LABELS[stageOf(order)]
+              ) : order.status === 'awaiting_payment' ? (
+                `${formatBaht(totalSheets(order))} แผ่น · ยังไม่จ่าย`
+              ) : (
+                <span class="receive-mark" data-method={order.receive?.method ?? 'none'}>
+                  <ReceiveMark receive={order.receive} />
+                </span>
+              )}
             </small>
             <small>{formatBaht(order.quote.total)} บาท</small>
           </button>
@@ -565,14 +572,7 @@ export const OrderDesk = clientEntry(
             >
               ← คิวงาน
             </button>
-            <h1 id="desk-title">
-              {order.id} <small>{order.customer.name}</small>
-            </h1>
-            <a href={`tel:${order.customer.phone.replaceAll('-', '')}`}>{order.customer.phone}</a>
-            <span>{order.receive ? describeReceive(order.receive) : receiveText(order)}</span>
-            <button type="button" class="link" mix={on('click', () => history.showModal())}>
-              ประวัติออเดอร์
-            </button>
+            <h1 id="desk-title">{order.id}</h1>
             <ol class="path" aria-label="ขั้นของงาน">
               {steps.map((step, index) => (
                 <li
@@ -631,6 +631,14 @@ export const OrderDesk = clientEntry(
             )}
           </div>
           <footer class="desk-actions">{renderActions(order)}</footer>
+          <OrderAside
+            order={order}
+            others={orders.filter(
+              (other) => other.id !== order.id && other.customer.phone === order.customer.phone,
+            )}
+            onOpen={open}
+            onHistory={() => history.showModal()}
+          />
         </main>
       )
     }
@@ -823,11 +831,6 @@ function markMatch(number: string, term: string) {
 /** งานที่ลูกค้าเพิ่งส่งมาและรอร้านตอบ */
 function needsReply(order: Order): boolean {
   return order.status === 'slip_review' || isPricePending(order)
-}
-
-function receiveText(order: Order): string {
-  if (order.receive) return RECEIVE_LABELS[order.receive.method]
-  return order.status === 'awaiting_payment' ? 'ยังไม่จ่าย' : 'ยังไม่เลือกวิธีรับ'
 }
 
 function waitText(order: Order, now: number): string {
