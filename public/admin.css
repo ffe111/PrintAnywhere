@@ -1,7 +1,3 @@
-.button.mock {
-  border-style: dashed;
-}
-
 /* เข้าสู่ระบบ */
 .login {
   display: grid;
@@ -28,10 +24,12 @@
   text-align: center;
 }
 
-.mock-note {
-  color: var(--muted);
+.login-error {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fdecec;
+  color: #a61d24;
   font-size: 14px;
-  text-align: center;
 }
 
 /* โครงหลังบ้าน */
@@ -87,7 +85,26 @@
   margin-left: auto;
 }
 
-.mock-bar {
+.topbar .logout-button {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.topbar .logout-button:hover {
+  background: #34373c;
+}
+
+.topbar .logout-button:focus-visible {
+  outline: 2px solid var(--yellow);
+}
+
+.desk-bar {
   display: flex;
   flex: none;
   flex-wrap: wrap;
@@ -98,24 +115,20 @@
   font-size: 14px;
 }
 
-.mock-bar button {
+.desk-bar .sound {
+  margin-left: auto;
   min-height: 32px;
   padding: 2px 12px;
-  border: 1px dashed #8a7600;
+  border: 1px solid #8a7600;
   border-radius: 6px;
   background: transparent;
 }
 
-.mock-bar button:hover:not(:disabled, [aria-pressed='true']) {
+.desk-bar .sound:hover:not(:disabled, [aria-pressed='true']) {
   background: #ffe97a;
 }
 
-.mock-bar .sound {
-  margin-left: auto;
-  border-style: solid;
-}
-
-.mock-bar .sound[aria-pressed='true'] {
+.desk-bar .sound[aria-pressed='true'] {
   background: var(--ink);
   color: #fff;
 }
