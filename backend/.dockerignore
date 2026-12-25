@@ -1,0 +1,8 @@
+.env
+.env.*
+uploads
+docs
+README.md
+AGENTS.md
+**/*_test.go
+.DS_Store

@@ -1,0 +1,12 @@
+node_modules
+.git
+.vscode
+.env
+.env.*
+backend
+uploads
+requirement
+**/*.test.ts
+**/*.test.tsx
+*.log
+.DS_Store
