@@ -1,0 +1,18 @@
+{$DOMAIN} {
+	encode zstd gzip
+
+	request_body {
+		max_size 310MiB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+
+	reverse_proxy web:44100 {
+		header_up X-Real-IP {remote_host}
+	}
+}

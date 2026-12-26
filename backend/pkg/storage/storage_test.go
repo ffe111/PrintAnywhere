@@ -2,7 +2,11 @@ package storage_test
 
 import (
 	"bytes"
+	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,7 +16,8 @@ import (
 )
 
 func TestStoreSaveOpenDelete(t *testing.T) {
-	s, err := storage.New(t.TempDir())
+	root := t.TempDir()
+	s, err := storage.New(root)
 	require.NoError(t, err)
 
 	n, err := s.Save("orders/abc/f1", bytes.NewReader([]byte("hello world")), 1024)
@@ -28,6 +33,83 @@ func TestStoreSaveOpenDelete(t *testing.T) {
 
 	require.NoError(t, s.Delete("orders/abc/f1"))
 	require.NoError(t, s.Delete("orders/abc/f1"))
+	_, err = os.Stat(filepath.Join(root, "orders", "abc"))
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	_, err = os.Stat(root)
+	assert.NoError(t, err)
+
+	_, err = s.Save("orders/xyz/f1", bytes.NewReader([]byte("one")), 1024)
+	require.NoError(t, err)
+	_, err = s.Save("orders/xyz/f2", bytes.NewReader([]byte("two")), 1024)
+	require.NoError(t, err)
+	require.NoError(t, s.Delete("orders/xyz/f1"))
+	f2, err := s.Open("orders/xyz/f2")
+	require.NoError(t, err)
+	_ = f2.Close()
+	require.NoError(t, s.Delete("orders/xyz/f2"))
+	_, err = os.Stat(filepath.Join(root, "orders", "xyz"))
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	_, err = os.Stat(filepath.Join(root, "orders"))
+	assert.NoError(t, err)
+}
+
+func TestStoreDeleteDoesNotRaceConcurrentSave(t *testing.T) {
+	cases := []struct {
+		name   string
+		bucket string
+		oldKey func(int) string
+		newKey func(int) string
+	}{
+		{
+			name:   "slips",
+			bucket: "slips",
+			oldKey: func(i int) string { return fmt.Sprintf("slips/old-%d", i) },
+			newKey: func(i int) string { return fmt.Sprintf("slips/new-%d", i) },
+		},
+		{
+			name:   "orders",
+			bucket: "orders",
+			oldKey: func(i int) string { return fmt.Sprintf("orders/old-%d/f1", i) },
+			newKey: func(i int) string { return fmt.Sprintf("orders/new-%d/f1", i) },
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			s, err := storage.New(root)
+			require.NoError(t, err)
+
+			for i := 0; i < 400; i++ {
+				oldKey := tc.oldKey(i)
+				newKey := tc.newKey(i)
+				_, err := s.Save(oldKey, bytes.NewReader([]byte("old")), 1024)
+				require.NoError(t, err)
+
+				start := make(chan struct{})
+				var saveErr error
+				var wg sync.WaitGroup
+				wg.Add(2)
+				go func() {
+					defer wg.Done()
+					<-start
+					_ = s.Delete(oldKey)
+				}()
+				go func() {
+					defer wg.Done()
+					<-start
+					_, saveErr = s.Save(newKey, bytes.NewReader([]byte("new")), 1024)
+				}()
+				close(start)
+				wg.Wait()
+				require.NoError(t, saveErr, "iter=%d", i)
+				require.NoError(t, s.Delete(newKey))
+			}
+
+			_, err = os.Stat(filepath.Join(root, tc.bucket))
+			assert.NoError(t, err)
+		})
+	}
 }
 
 func TestStoreRejectsTraversalAndOversize(t *testing.T) {

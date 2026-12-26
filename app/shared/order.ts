@@ -44,6 +44,7 @@ export interface PrintFile {
   pages: number
   /** ไฟล์เดียวมีหลายรายการได้ เมื่อลูกค้าตั้งค่าทีละใบ */
   jobs: PrintJob[]
+  purgedAt?: string
 }
 
 export interface OrderEvent {
@@ -115,6 +116,10 @@ export function canSubmitSlip(status: OrderStatus): boolean {
 /** รอร้านตอบเรื่องราคา ลูกค้ายังไม่ต้องจ่าย */
 export function isPricePending(order: Order): boolean {
   return order.status === 'awaiting_payment' && order.discount === 'requested'
+}
+
+export function isOrderExpired(order: Order): boolean {
+  return order.status === 'awaiting_payment' && order.files.some((file) => Boolean(file.purgedAt))
 }
 
 export function describeJob(job: PrintJob): string {

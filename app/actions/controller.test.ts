@@ -122,4 +122,27 @@ describe('root controller', () => {
     assert.equal(downRes.headers.get('X-Robots-Tag'), 'noindex')
     assert.match(await downRes.text(), /หลังบ้านปิดชั่วคราว/)
   })
+
+  it('GET /orders/:token renders expired state without payment controls when files are purged', async () => {
+    process.env.BACKEND_URL = 'http://go.local'
+    let expiredOrder: Order = {
+      ...SAMPLE_ORDER,
+      status: 'awaiting_payment',
+      events: [{ at: '2026-12-25T05:00:00.000Z', type: 'ordered' }],
+      files: [{ ...SAMPLE_ORDER.files[0], purgedAt: '2026-12-27T05:00:00.000Z' }],
+    }
+    globalThis.fetch = async (input) => {
+      let path = new URL(String(input)).pathname
+      if (path === '/order.getByToken') return Response.json({ ok: true, result: expiredOrder })
+      if (path === '/price.get') return Response.json({ ok: true, result: DEFAULT_PRICES })
+      throw new Error(`unexpected fetch ${path}`)
+    }
+
+    let res = await router.fetch(new URL(routes.order.href({ token: expiredOrder.token }), 'http://localhost'))
+    assert.equal(res.status, 200)
+    let html = await res.text()
+    assert.match(html, /ออเดอร์นี้หมดอายุแล้ว/)
+    assert.doesNotMatch(html, /สแกน QR/)
+    assert.doesNotMatch(html, /ส่งสลิป/)
+  })
 })

@@ -91,10 +91,19 @@ type Receive struct {
 }
 
 type PrintFile struct {
-	ID    string             `json:"id"`
-	Name  string             `json:"name"`
-	Pages int                `json:"pages"`
-	Jobs  []pricing.PrintJob `json:"jobs"`
+	ID       string             `json:"id"`
+	Name     string             `json:"name"`
+	Pages    int                `json:"pages"`
+	Jobs     []pricing.PrintJob `json:"jobs"`
+	PurgedAt *string            `json:"purgedAt,omitempty"`
+}
+
+var errFilesPurged = codes.New("CONFLICT", "ไฟล์ของออเดอร์นี้หมดอายุแล้ว กรุณาสั่งพิมพ์ใหม่")
+
+func hasPurgedFiles(ctx context.Context, orderID string) (bool, error) {
+	var purged bool
+	err := pgctx.QueryRow(ctx, `select exists(select 1 from order_files where order_id = $1 and purged_at is not null)`, orderID).Scan(&purged)
+	return purged, err
 }
 
 type OrderEvent struct {
@@ -502,28 +511,30 @@ func (s *Service) SubmitSlip(w http.ResponseWriter, r *http.Request) {
 	var orderID string
 	now := time.Now().UTC()
 	err = pgctx.RunInTx(ctx, func(txctx context.Context) error {
+		var status string
 		var quoteRaw []byte
 		err := pgctx.QueryRow(txctx, `
-			update orders
-			set status = $1,
-			    slip_submitted_at = coalesce(slip_submitted_at, $2),
-			    discount = nullif(discount, $6)
-			where token = $3 and status in ($4, $5)
-			returning id, quote`,
-			StatusSlipReview, now, token, StatusAwaitingPayment, StatusSlipRejected, DiscountRequested,
-		).Scan(&orderID, &quoteRaw)
+			select id, status, quote
+			from orders
+			where token = $1
+			for update`,
+			token,
+		).Scan(&orderID, &status, &quoteRaw)
 		if errors.Is(err, sql.ErrNoRows) {
-			var exists bool
-			if checkErr := pgctx.QueryRow(txctx, `select exists(select 1 from orders where token = $1)`, token).Scan(&exists); checkErr != nil {
-				return checkErr
-			}
-			if !exists {
-				return codes.ErrNotFound
-			}
-			return codes.New("CONFLICT", "ออเดอร์นี้ส่งสลิปไปแล้ว")
+			return codes.ErrNotFound
 		}
 		if err != nil {
 			return err
+		}
+		if status != StatusAwaitingPayment && status != StatusSlipRejected {
+			return codes.New("CONFLICT", "ออเดอร์นี้ส่งสลิปไปแล้ว")
+		}
+		purged, err := hasPurgedFiles(txctx, orderID)
+		if err != nil {
+			return err
+		}
+		if purged {
+			return errFilesPurged
 		}
 		var quote pricing.Quote
 		if err := json.Unmarshal(quoteRaw, &quote); err != nil {
@@ -531,6 +542,16 @@ func (s *Service) SubmitSlip(w http.ResponseWriter, r *http.Request) {
 		}
 		if seenTotalRaw != "" && seenTotal != quote.Total {
 			return codes.New("CONFLICT", "ร้านปรับราคาให้แล้ว ตรวจยอดใหม่ก่อนส่งสลิป")
+		}
+		if _, err := pgctx.Exec(txctx, `
+			update orders
+			set status = $1,
+			    slip_submitted_at = coalesce(slip_submitted_at, $2),
+			    discount = nullif(discount, $3)
+			where id = $4`,
+			StatusSlipReview, now, DiscountRequested, orderID,
+		); err != nil {
+			return err
 		}
 		if _, err := pgctx.Exec(txctx, `
 			insert into order_slips (order_id, storage_key, mime_type, uploaded_at)
@@ -758,7 +779,11 @@ func List(ctx context.Context, p *ListParams) (*ListResult, error) {
 			c.Raw(`(
 				status <> 'awaiting_payment'
 				or discount = 'requested'
-				or (discount is not null and created_at > now() - interval '2 days')
+				or (
+					discount is not null
+					and created_at > now() - interval '2 days'
+					and not exists (select 1 from order_files f where f.order_id = orders.id and f.purged_at is not null)
+				)
 			)`)
 			if len(p.Statuses) > 0 {
 				vals := make([]any, len(p.Statuses))
@@ -1074,6 +1099,13 @@ func Undo(ctx context.Context, p *UndoParams) (*Order, error) {
 		if !at.Equal(eventAt) {
 			return tooLate
 		}
+		purged, err := hasPurgedFiles(txctx, id)
+		if err != nil {
+			return err
+		}
+		if purged {
+			return errFilesPurged
+		}
 
 		var previous string
 		switch eventType {
@@ -1083,6 +1115,13 @@ func Undo(ctx context.Context, p *UndoParams) (*Order, error) {
 				return err
 			}
 		case "slip_approved", "slip_rejected":
+			var hasSlip bool
+			if err := pgctx.QueryRow(txctx, `select exists(select 1 from order_slips where order_id = $1 and purged_at is null)`, id).Scan(&hasSlip); err != nil {
+				return err
+			}
+			if !hasSlip {
+				return codes.New("CONFLICT", "สลิปของออเดอร์นี้หมดอายุแล้ว ย้อนกลับไม่ได้")
+			}
 			previous = StatusSlipReview
 		case "printed":
 			previous = StatusPrinting
@@ -1208,7 +1247,7 @@ func (s *Service) ReadFile(w http.ResponseWriter, r *http.Request) {
 	err := pgctx.QueryRow(ctx, `
 		select name, mime_type, storage_key
 		from order_files
-		where order_id = $1 and id = $2`,
+		where order_id = $1 and id = $2 and purged_at is null`,
 		orderID, fileID,
 	).Scan(&name, &mimeType, &key)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -1240,7 +1279,7 @@ func (s *Service) ReadSlip(w http.ResponseWriter, r *http.Request) {
 	err := pgctx.QueryRow(ctx, `
 		select mime_type, storage_key
 		from order_slips
-		where order_id = $1
+		where order_id = $1 and purged_at is null
 		order by uploaded_at desc, id desc
 		limit 1`,
 		orderID,
@@ -1337,7 +1376,7 @@ func loadOrdersByIDs(ctx context.Context, ids []string) ([]Order, error) {
 	}
 
 	fileRows, err := pgctx.Query(ctx, `
-		select order_id, id, name, pages, jobs
+		select order_id, id, name, pages, jobs, purged_at
 		from order_files
 		where order_id = any($1)
 		order by order_id, sort_order asc`,
@@ -1352,11 +1391,16 @@ func loadOrdersByIDs(ctx context.Context, ids []string) ([]Order, error) {
 		var orderID string
 		var pf PrintFile
 		var jobsRaw []byte
-		if err := fileRows.Scan(&orderID, &pf.ID, &pf.Name, &pf.Pages, &jobsRaw); err != nil {
+		var purgedAt sql.NullTime
+		if err := fileRows.Scan(&orderID, &pf.ID, &pf.Name, &pf.Pages, &jobsRaw, &purgedAt); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(jobsRaw, &pf.Jobs); err != nil {
 			return nil, err
+		}
+		if purgedAt.Valid {
+			formatted := purgedAt.Time.UTC().Format(time.RFC3339Nano)
+			pf.PurgedAt = &formatted
 		}
 		if o, ok := byID[orderID]; ok {
 			o.Files = append(o.Files, pf)

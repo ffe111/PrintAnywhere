@@ -5,6 +5,7 @@ import {
   canChooseReceive,
   canSubmitSlip,
   describeJob,
+  isOrderExpired,
   isPricePending,
   MAX_SLIP_MB,
   RECEIVE_LABELS,
@@ -66,7 +67,7 @@ export const OrderTracker = clientEntry(
 
     handle.queueTask(() => {
       let timer = setInterval(async () => {
-        if (busy || order.status === 'done') return
+        if (busy || order.status === 'done' || isOrderExpired(order)) return
         try {
           let latest = await callApi<Order>(routes.orderApi.show.href(params), {
             signal: handle.signal,
@@ -492,15 +493,27 @@ export const OrderTracker = clientEntry(
 
           <div class="track-body">
             <div class="track-main">
-              {isPricePending(order)
-                ? renderDiscount()
-                : canSubmitSlip(order.status) && renderPayment()}
-              {renderReceive()}
-              <section class="card keep-link" aria-labelledby="link-title">
-                <h2 id="link-title">เก็บลิงก์นี้ไว้</h2>
-                <p>ใช้กลับมาดูสถานะ แนบสลิป หรือเลือกวิธีรับ อย่าส่งให้คนอื่น เพราะเห็นข้อมูลออเดอร์ได้</p>
-                <CopyButton text={() => window.location.href} label="ลิงก์ติดตามออเดอร์" />
-              </section>
+              {isOrderExpired(order) ? (
+                <section class="card" aria-labelledby="expired-title">
+                  <h2 id="expired-title">ไฟล์ของออเดอร์นี้หมดอายุแล้ว</h2>
+                  <p>ออเดอร์ที่ยังไม่ได้แนบสลิปจะเก็บไฟล์ไว้ชั่วคราวแล้วลบออกอัตโนมัติ กรุณาสั่งพิมพ์ใหม่อีกครั้ง</p>
+                  <a class="button primary" href={routes.home.href()}>
+                    สั่งพิมพ์ใหม่
+                  </a>
+                </section>
+              ) : (
+                <>
+                  {isPricePending(order)
+                    ? renderDiscount()
+                    : canSubmitSlip(order.status) && renderPayment()}
+                  {renderReceive()}
+                  <section class="card keep-link" aria-labelledby="link-title">
+                    <h2 id="link-title">เก็บลิงก์นี้ไว้</h2>
+                    <p>ใช้กลับมาดูสถานะ แนบสลิป หรือเลือกวิธีรับ อย่าส่งให้คนอื่น เพราะเห็นข้อมูลออเดอร์ได้</p>
+                    <CopyButton text={() => window.location.href} label="ลิงก์ติดตามออเดอร์" />
+                  </section>
+                </>
+              )}
             </div>
 
             <div class="receipt-side">
@@ -520,7 +533,7 @@ export const OrderTracker = clientEntry(
                 </ul>
                 <QuoteTable quote={order.quote} nightMinimum={handle.props.nightMinimum} />
               </div>
-              {order.status === 'awaiting_payment' && !order.discount && (
+              {order.status === 'awaiting_payment' && !order.discount && !isOrderExpired(order) && (
                 <AskDiscount disabled={busy} onAsk={() => void setAskDiscount(true)} />
               )}
               {discountError && (
@@ -540,6 +553,7 @@ export const OrderTracker = clientEntry(
 function nightMate(order: Order): [mood: Mood, says: string] {
   switch (order.status) {
     case 'awaiting_payment':
+      if (isOrderExpired(order)) return ['asleep', 'ไฟล์หมดอายุแล้ว สั่งใหม่ได้เลย']
       if (order.discount === 'requested') return ['awake', 'ทักมาคุยราคากันได้เลย']
       if (order.discount === 'agreed') return ['happy', 'ลดให้แล้ว โอนมาได้เลย']
       return ['awake', 'โอนแล้วแนบสลิปมาได้เลย พี่รออยู่']
@@ -566,6 +580,9 @@ function headline(order: Order): [title: string, detail?: string] {
   let needsReceive = 'เลือกวิธีรับเอกสารด้านล่างได้เลย'
   switch (order.status) {
     case 'awaiting_payment': {
+      if (isOrderExpired(order)) {
+        return ['ออเดอร์นี้หมดอายุแล้ว', 'ไฟล์ถูกเก็บชั่วคราว กรุณาสั่งพิมพ์ใหม่']
+      }
       let total = formatBaht(order.quote.total)
       if (order.discount === 'requested') {
         return ['รอร้านตอบเรื่องราคา', `ราคาปกติ ${total} บาท ยังไม่ต้องจ่าย`]

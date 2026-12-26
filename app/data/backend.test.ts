@@ -639,4 +639,38 @@ describe('admin auth, streaming, error propagation, and COP', () => {
       assert.equal(hitGo, false)
     }
   })
+
+  it('hides dead file download links in OrderHistory when done order files are purged', async () => {
+    let purgedDone: Order = {
+      ...SAMPLE_ORDER,
+      status: 'done',
+      receive: { method: 'pickup' },
+      files: [{ ...SAMPLE_ORDER.files[0], purgedAt: '2026-12-26T05:00:00.000Z' }],
+      events: [
+        { at: '2026-12-25T05:00:00.000Z', type: 'ordered' },
+        { at: '2026-12-25T05:01:00.000Z', type: 'slip_uploaded' },
+        { at: '2026-12-25T05:02:00.000Z', type: 'slip_approved' },
+        { at: '2026-12-25T05:03:00.000Z', type: 'printed' },
+        { at: '2026-12-25T05:04:00.000Z', type: 'completed' },
+      ],
+    }
+    globalThis.fetch = async (input) => {
+      if (new URL(String(input)).pathname === '/order.list') {
+        return Response.json({ ok: true, result: { items: [purgedDone], page: 1, perPage: 100, next: false } })
+      }
+      throw new Error(`unexpected call ${input}`)
+    }
+
+    let cookie = await sessionCookie('good-tok')
+    let res = await router.fetch(
+      new Request(new URL(`${routes.admin.orders.href()}?order=${purgedDone.id}`, 'http://localhost'), {
+        headers: { Cookie: cookie },
+      }),
+    )
+    assert.equal(res.status, 200)
+    let html = await res.text()
+    let deadHref = routes.adminApi.file.href({ orderId: purgedDone.id, fileId: 'f1' })
+    assert.match(html, /ลบไฟล์แล้วตามกำหนด/)
+    assert.doesNotMatch(html, new RegExp(`<a[^>]*href="${deadHref.replaceAll('/', '\\/')}"`))
+  })
 })

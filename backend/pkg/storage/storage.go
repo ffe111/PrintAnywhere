@@ -107,10 +107,17 @@ func (s *Store) Delete(key string) error {
 		return err
 	}
 	err = os.Remove(full)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
-	return err
+	dir := filepath.Dir(full)
+	for dir != s.root && filepath.Dir(dir) != s.root && strings.HasPrefix(dir, s.root+string(filepath.Separator)) {
+		if rmErr := os.Remove(dir); rmErr != nil {
+			break
+		}
+		dir = filepath.Dir(dir)
+	}
+	return nil
 }
 
 func DetectFileType(head []byte) string {

@@ -28,6 +28,10 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?ตั้ง POSTGRES_PASSWORD ใน .env ก่อน}
       PGDATABASE: ${POSTGRES_DB:-printanywhere}
       STORAGE_DIR: /app/uploads
+      FILE_RETENTION_DONE: ${FILE_RETENTION_DONE:-168h}
+      FILE_RETENTION_ABANDONED: ${FILE_RETENTION_ABANDONED:-48h}
+      SLIP_RETENTION: ${SLIP_RETENTION:-2160h}
+      CLEANUP_INTERVAL: ${CLEANUP_INTERVAL:-1h}
       TRUST_PROXY: "true"
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ตั้ง ADMIN_PASSWORD ใน .env ก่อน}
@@ -45,8 +49,9 @@ services:
       PORT: "44100"
       BACKEND_URL: http://api:8080
       TRUST_PROXY: ${TRUST_PROXY:-false}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
     ports:
-      - "44100:44100"
+      - "127.0.0.1:44100:44100"
 
 volumes:
   pgdata:

@@ -3,3 +3,25 @@ services:
     image: ghcr.io/ffe111/printanywhere-api:latest
   web:
     image: ghcr.io/ffe111/printanywhere-web:latest
+    environment:
+      TRUST_PROXY: "true"
+      COOKIE_SECURE: "true"
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    environment:
+      DOMAIN: ${DOMAIN:?ตั้ง DOMAIN ใน .env ก่อน}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
