@@ -68,8 +68,8 @@ Notes:
 - Phone numbers accept `0XX-XXX-XXXX`, `0X-XXX-XXXX`, spaces, hyphens, or `+66` prefix and normalize to hyphenated Thai format.
 - `order.create` rejects >50 files, >50 MB per file, or >300 MB total with `FILE_TOO_LARGE`.
 - `order.chooseReceive` succeeds only when order status is `slip_review`, `slip_rejected`, `printing`, or `ready`. Full recipient fields (`name`, `phone`, `address`) are required only when `method` is `"lineman"` or `"grab"` and `booking` is `"shop"`.
-- `order.submitSlip` succeeds only when status is `awaiting_payment` or `slip_rejected`. If `total` is sent and differs from the current `quote.total`, it returns `CONFLICT` so nobody pays a stale price. An unanswered discount request ends here.
-- `order.requestDiscount` works only while `awaiting_payment` and until the shop has answered. `requested: false` withdraws the request.
+- `order.submitSlip` succeeds only when status is `awaiting_payment` or `slip_rejected` and no order files have been purged (otherwise `CONFLICT`). If `total` is sent and differs from the current `quote.total`, it returns `CONFLICT` so nobody pays a stale price. An unanswered discount request ends here.
+- `order.requestDiscount` works only while `awaiting_payment`, until the shop has answered, and while order files have not been purged (otherwise `CONFLICT`). `requested: false` withdraws the request.
 
 ## Admin Endpoints (Bearer Required)
 
@@ -89,16 +89,17 @@ Notes:
 | POST | `/price.save` | `application/json` | `PriceTable` | `PriceTable` |
 
 Notes:
-- `order.list` excludes `awaiting_payment` orders unless they asked for a discount (answered ones drop off two days after ordering), defaults to `page=1`, `perPage=50` (max `1000`), and sorts by `listAt desc, id desc` (`coalesce(slip_submitted_at, created_at)`). It uses count-free `limit + 1` pagination and always returns `items: []` when empty.
-- `order.setDiscount` stores the agreed `total` (`null` keeps the regular price) and can be repeated until a slip arrives. It always starts from the regular price, `quote.total + quote.discount`.
+- `order.list` excludes `awaiting_payment` orders unless they asked for a discount (answered ones drop off two days after ordering or once their files are purged), defaults to `page=1`, `perPage=50` (max `1000`), and sorts by `listAt desc, id desc` (`coalesce(slip_submitted_at, created_at)`). It uses count-free `limit + 1` pagination and always returns `items: []` when empty.
+- `order.setDiscount` stores the agreed `total` (`null` keeps the regular price) and can be repeated until a slip arrives or files are purged (`CONFLICT`). It always starts from the regular price, `quote.total + quote.discount`.
 - `order.reviewSlip` requires non-empty `reason` when `approved: false`. Transition is atomic (`WHERE id = $1 AND status = 'slip_review'`).
 - `order.advance` locks the order row (`FOR UPDATE`), verifies `status == from`, and advances:
   - `printing` -> `ready`
   - `ready` -> `delivering` (if shop-booked rider) or `done` (if pickup or customer-booked rider); returns `CONFLICT` while `receive` is `null`
   - `delivering` -> `done`
-- `order.undo` reverts the shop's latest step (`discount_agreed`, `discount_declined`, `slip_approved`, `slip_rejected`, `printed`, `rider_called`, `completed`) and appends an `undone` event. It returns `CONFLICT` if `eventAt` is not the latest event.
+- `order.undo` reverts the shop's latest step (`discount_agreed`, `discount_declined`, `slip_approved`, `slip_rejected`, `printed`, `rider_called`, `completed`) and appends an `undone` event. It returns `CONFLICT` if `eventAt` is not the latest event, if any order file has been purged, or when reverting to `slip_review` after all slips have been purged.
 - `order.setPrinted` only works while the order is `printing`. `Order.printed` lists the finished job keys.
-- `order.file` and `order.slip` return HTTP `404` when the record or file is missing, and the standard JSON envelope with `UNAUTHORIZED` when unauthenticated.
+- `order.file` and `order.slip` return HTTP `404` when the record, file, or purged artifact is missing, and the standard JSON envelope with `UNAUTHORIZED` when unauthenticated. `PrintFile.purgedAt` is omitted while the file is still stored and set to an RFC 3339 timestamp after cleanup purges it.
+- Background file cleanup runs on startup and every `CLEANUP_INTERVAL` (default `1h`; `0` disables) in batches of 500. It purges files from disk (pruning empty parent directories) and marks `purged_at` (keeping order metadata) using `FILE_RETENTION_DONE` (default `168h`), `FILE_RETENTION_ABANDONED` (default `48h`, skips `discount = 'requested'`, anchored on the latest `discount_agreed`/`discount_declined`/`discount_cancelled` event or `created_at`), and `SLIP_RETENTION` (default `2160h`, skips orders in `slip_review`). Setting any retention duration to `0` disables that category.
 - `price.save` validates all 10 `RateKeys` are finite and `> 0`, `nightMinimum > 0`, and `a4Bulk.bw`/`a4Bulk.color` tiers have strictly increasing `from > 1` with `price > 0`. Existing orders keep their saved `quote` snapshot.
 
 ## Shared Contracts
