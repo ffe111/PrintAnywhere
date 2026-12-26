@@ -39,12 +39,18 @@ export function PrintFiles(
                   <h2 title={file.name}>{file.name}</h2>
                   <p>ไฟล์มี {formatBaht(file.pages)} หน้า</p>
                 </div>
-                <a href={`${href}?download`} download={file.name}>
-                  ดาวน์โหลด
-                </a>
-                <a class="button" href={href} target="_blank" rel="noreferrer">
-                  เปิดไฟล์
-                </a>
+                {file.purgedAt ? (
+                  <small>ลบไฟล์แล้วตามกำหนด</small>
+                ) : (
+                  <>
+                    <a href={`${href}?download`} download={file.name}>
+                      ดาวน์โหลด
+                    </a>
+                    <a class="button" href={href} target="_blank" rel="noreferrer">
+                      เปิดไฟล์
+                    </a>
+                  </>
+                )}
               </header>
               <ul class="print-jobs">
                 {file.jobs.map((job, index) => {

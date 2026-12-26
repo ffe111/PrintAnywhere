@@ -30,16 +30,22 @@ function Message(handle: Handle<{ order: Order; event: OrderEvent }>) {
         <div class="bubble">
           <p>{describeEvent(order, event)}</p>
           {event.type === 'ordered' &&
-            order.files.map((file) => (
-              <a
-                key={file.id}
-                href={routes.adminApi.file.href({ orderId: order.id, fileId: file.id })}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {file.name} ({file.pages} หน้า)
-              </a>
-            ))}
+            order.files.map((file) =>
+              file.purgedAt ? (
+                <small key={file.id}>
+                  {file.name} ({file.pages} หน้า · ลบไฟล์แล้วตามกำหนด)
+                </small>
+              ) : (
+                <a
+                  key={file.id}
+                  href={routes.adminApi.file.href({ orderId: order.id, fileId: file.id })}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {file.name} ({file.pages} หน้า)
+                </a>
+              ),
+            )}
         </div>
         <time dateTime={event.at}>{formatTime(event.at)}</time>
       </li>
