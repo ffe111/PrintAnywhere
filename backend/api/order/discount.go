@@ -57,6 +57,13 @@ func RequestDiscount(ctx context.Context, p *RequestDiscountParams) (*Order, err
 		if status != StatusAwaitingPayment {
 			return codes.New("CONFLICT", "ออเดอร์นี้ส่งสลิปไปแล้ว ขอส่วนลดไม่ได้")
 		}
+		purged, err := hasPurgedFiles(txctx, id)
+		if err != nil {
+			return err
+		}
+		if purged {
+			return errFilesPurged
+		}
 		if discount.Valid && discount.String != DiscountRequested {
 			return codes.New("CONFLICT", "ร้านตอบเรื่องราคาแล้ว ดูยอดล่าสุดได้เลย")
 		}
@@ -128,6 +135,13 @@ func SetDiscount(ctx context.Context, p *SetDiscountParams) (*Order, error) {
 		}
 		if status != StatusAwaitingPayment || !discount.Valid {
 			return errDiscountClosed
+		}
+		purged, err := hasPurgedFiles(txctx, id)
+		if err != nil {
+			return err
+		}
+		if purged {
+			return errFilesPurged
 		}
 
 		var quote pricing.Quote

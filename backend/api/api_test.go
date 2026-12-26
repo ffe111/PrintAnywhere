@@ -44,6 +44,7 @@ type apiEnv struct {
 	server *httptest.Server
 	client *http.Client
 	db     *sql.DB
+	files  *storage.Store
 	token  string
 }
 
@@ -85,7 +86,7 @@ func newTestEnvWithDeps(t *testing.T, configure func(*api.Dependencies)) *apiEnv
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 
-	env := &apiEnv{server: srv, client: srv.Client(), db: db}
+	env := &apiEnv{server: srv, client: srv.Client(), db: db, files: files}
 	status, res := env.postJSON(t, "/auth.login", map[string]any{
 		"username": "admin",
 		"password": "secret-pass",
@@ -871,4 +872,400 @@ func TestSetPrinted(t *testing.T) {
 	got, code = tick("f1:0", false)
 	require.Empty(t, code)
 	assert.Empty(t, got.Printed)
+}
+
+func TestOrderCleanup(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := pgctx.NewContext(t.Context(), env.db)
+	settings := [][]pricing.PageSettings{{{Paper: "a4", Color: "bw", Sides: 1, Copies: 1}}}
+	now := time.Now().UTC()
+
+	getStatus := func(path string) int {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, env.server.URL+path, nil)
+		require.NoError(t, err)
+		req.Header.Set("Authorization", "Bearer "+env.token)
+		resp, err := env.client.Do(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	fileKey := func(orderID string) string {
+		t.Helper()
+		var key string
+		require.NoError(t, env.db.QueryRowContext(ctx, `select storage_key from order_files where order_id = $1 and id = 'f1'`, orderID).Scan(&key))
+		return key
+	}
+	slipKey := func(orderID string) string {
+		t.Helper()
+		var key string
+		require.NoError(t, env.db.QueryRowContext(ctx, `select storage_key from order_slips where order_id = $1 order by id desc limit 1`, orderID).Scan(&key))
+		return key
+	}
+	assertExists := func(key string, exists bool) {
+		t.Helper()
+		f, err := env.files.Open(key)
+		if exists {
+			require.NoError(t, err, "expected %s to exist", key)
+			_ = f.Close()
+			return
+		}
+		assert.ErrorIs(t, err, os.ErrNotExist, "expected %s to be deleted", key)
+	}
+
+	// Done order older than retention (file and slip purged)
+	oldDoneTok := env.createOrder(t, "เก่า", "0812345601", settings, samplePDF, "old.pdf")
+	_, res := env.submitSlip(t, oldDoneTok, samplePNG)
+	require.True(t, res.OK)
+	var oldDone apiorder.Order
+	require.NoError(t, json.Unmarshal(res.Result, &oldDone))
+	_, code := env.adminOrder(t, "/order.reviewSlip", map[string]any{"id": oldDone.ID, "approved": true})
+	require.Empty(t, code)
+	_, res = env.postJSON(t, "/order.chooseReceive", map[string]any{"token": oldDoneTok, "receive": map[string]any{"method": "pickup"}}, "")
+	require.True(t, res.OK)
+	_, code = env.adminOrder(t, "/order.advance", map[string]any{"id": oldDone.ID, "from": apiorder.StatusPrinting})
+	require.Empty(t, code)
+	_, code = env.adminOrder(t, "/order.advance", map[string]any{"id": oldDone.ID, "from": apiorder.StatusReady})
+	require.Empty(t, code)
+	_, err := env.db.ExecContext(ctx, `update order_events set at = $1 where order_id = $2 and type = 'completed'`, now.Add(-8*24*time.Hour), oldDone.ID)
+	require.NoError(t, err)
+	_, err = env.db.ExecContext(ctx, `update order_slips set uploaded_at = $1 where order_id = $2`, now.Add(-91*24*time.Hour), oldDone.ID)
+	require.NoError(t, err)
+
+	// Fresh done order (kept)
+	freshDoneTok := env.createOrder(t, "ใหม่", "0812345602", settings, samplePDF, "fresh.pdf")
+	_, res = env.submitSlip(t, freshDoneTok, samplePNG)
+	require.True(t, res.OK)
+	var freshDone apiorder.Order
+	require.NoError(t, json.Unmarshal(res.Result, &freshDone))
+	_, code = env.adminOrder(t, "/order.reviewSlip", map[string]any{"id": freshDone.ID, "approved": true})
+	require.Empty(t, code)
+	_, res = env.postJSON(t, "/order.chooseReceive", map[string]any{"token": freshDoneTok, "receive": map[string]any{"method": "pickup"}}, "")
+	require.True(t, res.OK)
+	_, code = env.adminOrder(t, "/order.advance", map[string]any{"id": freshDone.ID, "from": apiorder.StatusPrinting})
+	require.Empty(t, code)
+	_, code = env.adminOrder(t, "/order.advance", map[string]any{"id": freshDone.ID, "from": apiorder.StatusReady})
+	require.Empty(t, code)
+
+	// Abandoned unpaid order (purged)
+	abandonedTok := env.createOrder(t, "ทิ้ง", "0812345603", settings, samplePDF, "drop.pdf")
+	var abandonedID string
+	require.NoError(t, env.db.QueryRowContext(ctx, `select id from orders where token = $1`, abandonedTok).Scan(&abandonedID))
+	_, err = env.db.ExecContext(ctx, `update orders set created_at = $1 where id = $2`, now.Add(-49*time.Hour), abandonedID)
+	require.NoError(t, err)
+
+	// Unpaid order with active discount request (kept)
+	discTok := env.createOrder(t, "ขอส่วนลด", "0812345604", settings, samplePDF, "disc.pdf")
+	_, res = env.postJSON(t, "/order.requestDiscount", map[string]any{"token": discTok, "requested": true}, "")
+	require.True(t, res.OK)
+	var discID string
+	require.NoError(t, env.db.QueryRowContext(ctx, `select id from orders where token = $1`, discTok).Scan(&discID))
+	_, err = env.db.ExecContext(ctx, `update orders set created_at = $1 where id = $2`, now.Add(-72*time.Hour), discID)
+	require.NoError(t, err)
+
+	oldDoneFileKey := fileKey(oldDone.ID)
+	oldDoneSlipKey := slipKey(oldDone.ID)
+	freshDoneFileKey := fileKey(freshDone.ID)
+	freshDoneSlipKey := slipKey(freshDone.ID)
+	abandonedFileKey := fileKey(abandonedID)
+	discFileKey := fileKey(discID)
+
+	// Zero durations disable cleanup
+	zeroRes, err := apiorder.Cleanup(ctx, env.files, apiorder.CleanupPolicy{}, now)
+	require.NoError(t, err)
+	assert.Equal(t, apiorder.CleanupResult{}, zeroRes)
+	assertExists(oldDoneFileKey, true)
+	assertExists(abandonedFileKey, true)
+	assertExists(oldDoneSlipKey, true)
+
+	policy := apiorder.CleanupPolicy{
+		DoneFiles:      7 * 24 * time.Hour,
+		AbandonedFiles: 48 * time.Hour,
+		Slips:          90 * 24 * time.Hour,
+	}
+	got, err := apiorder.Cleanup(ctx, env.files, policy, now)
+	require.NoError(t, err)
+	assert.Equal(t, apiorder.CleanupResult{DoneFiles: 1, AbandonedFiles: 1, Slips: 1}, got)
+
+	assertExists(oldDoneFileKey, false)
+	assertExists(oldDoneSlipKey, false)
+	assertExists(abandonedFileKey, false)
+	assertExists(freshDoneFileKey, true)
+	assertExists(freshDoneSlipKey, true)
+	assertExists(discFileKey, true)
+
+	assert.Equal(t, http.StatusNotFound, getStatus("/order.file?orderId="+oldDone.ID+"&fileId=f1"))
+	assert.Equal(t, http.StatusNotFound, getStatus("/order.slip?orderId="+oldDone.ID))
+	assert.Equal(t, http.StatusNotFound, getStatus("/order.file?orderId="+abandonedID+"&fileId=f1"))
+	assert.Equal(t, http.StatusOK, getStatus("/order.file?orderId="+freshDone.ID+"&fileId=f1"))
+	assert.Equal(t, http.StatusOK, getStatus("/order.slip?orderId="+freshDone.ID))
+	assert.Equal(t, http.StatusOK, getStatus("/order.file?orderId="+discID+"&fileId=f1"))
+
+	// Order metadata stays intact
+	status, res := env.postJSON(t, "/order.get", map[string]any{"id": oldDone.ID}, env.token)
+	assert.Equal(t, http.StatusOK, status)
+	assert.True(t, res.OK)
+
+	// Idempotent second run
+	again, err := apiorder.Cleanup(ctx, env.files, policy, now)
+	require.NoError(t, err)
+	assert.Equal(t, apiorder.CleanupResult{}, again)
+}
+
+func TestOrderCleanupGuardsAndEdgeCases(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := pgctx.NewContext(t.Context(), env.db)
+	settings := [][]pricing.PageSettings{{{Paper: "a4", Color: "bw", Sides: 1, Copies: 1}}}
+	now := time.Now().UTC()
+	policy := apiorder.CleanupPolicy{
+		DoneFiles:      7 * 24 * time.Hour,
+		AbandonedFiles: 48 * time.Hour,
+		Slips:          90 * 24 * time.Hour,
+	}
+
+	fileKey := func(orderID string) string {
+		t.Helper()
+		var key string
+		require.NoError(t, env.db.QueryRowContext(ctx, `select storage_key from order_files where order_id = $1 and id = 'f1'`, orderID).Scan(&key))
+		return key
+	}
+	slipKey := func(orderID string) string {
+		t.Helper()
+		var key string
+		require.NoError(t, env.db.QueryRowContext(ctx, `select storage_key from order_slips where order_id = $1 order by id desc limit 1`, orderID).Scan(&key))
+		return key
+	}
+	orderIDByToken := func(token string) string {
+		t.Helper()
+		var id string
+		require.NoError(t, env.db.QueryRowContext(ctx, `select id from orders where token = $1`, token).Scan(&id))
+		return id
+	}
+	assertExists := func(key string, exists bool) {
+		t.Helper()
+		f, err := env.files.Open(key)
+		if exists {
+			require.NoError(t, err, "expected %s to exist", key)
+			_ = f.Close()
+			return
+		}
+		assert.ErrorIs(t, err, os.ErrNotExist, "expected %s to be deleted", key)
+	}
+	getStatus := func(path string) int {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, env.server.URL+path, nil)
+		require.NoError(t, err)
+		req.Header.Set("Authorization", "Bearer "+env.token)
+		resp, err := env.client.Do(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	// Abandoned order purged blocks slip upload and discount request and exposes purgedAt
+	abandonedTok := env.createOrder(t, "หมดอายุ", "0812345611", settings, samplePDF, "exp.pdf")
+	abandonedID := orderIDByToken(abandonedTok)
+	_, err := env.db.ExecContext(ctx, `update orders set created_at = $1 where id = $2`, now.Add(-49*time.Hour), abandonedID)
+	require.NoError(t, err)
+
+	// Answered discount order keeps files until 48h after discount decision
+	discTok := env.createOrder(t, "ต่อราคา", "0812345612", settings, samplePDF, "disc-agreed.pdf")
+	discID := orderIDByToken(discTok)
+	_, res := env.postJSON(t, "/order.requestDiscount", map[string]any{"token": discTok, "requested": true}, "")
+	require.True(t, res.OK)
+	_, err = env.db.ExecContext(ctx, `update orders set created_at = $1 where id = $2`, now.Add(-49*time.Hour), discID)
+	require.NoError(t, err)
+	_, code := env.adminOrder(t, "/order.setDiscount", map[string]any{"id": discID, "total": 4})
+	require.Empty(t, code)
+
+	// Slip waiting in slip_review must not be purged
+	reviewTok := env.createOrder(t, "รอตรวจ", "0812345613", settings, samplePDF, "review.pdf")
+	_, res = env.submitSlip(t, reviewTok, samplePNG)
+	require.True(t, res.OK)
+	reviewID := orderIDByToken(reviewTok)
+	_, err = env.db.ExecContext(ctx, `update order_slips set uploaded_at = $1 where order_id = $2`, now.Add(-91*24*time.Hour), reviewID)
+	require.NoError(t, err)
+
+	// Done order undone back to ready must not be purged
+	undoneTok := env.createOrder(t, "ย้อนกลับ", "0812345614", settings, samplePDF, "undo.pdf")
+	_, res = env.submitSlip(t, undoneTok, samplePNG)
+	require.True(t, res.OK)
+	undoneID := orderIDByToken(undoneTok)
+	_, code = env.adminOrder(t, "/order.reviewSlip", map[string]any{"id": undoneID, "approved": true})
+	require.Empty(t, code)
+	_, res = env.postJSON(t, "/order.chooseReceive", map[string]any{"token": undoneTok, "receive": map[string]any{"method": "pickup"}}, "")
+	require.True(t, res.OK)
+	_, code = env.adminOrder(t, "/order.advance", map[string]any{"id": undoneID, "from": apiorder.StatusPrinting})
+	require.Empty(t, code)
+	doneOrder, code := env.adminOrder(t, "/order.advance", map[string]any{"id": undoneID, "from": apiorder.StatusReady})
+	require.Empty(t, code)
+	completedAt := doneOrder.Events[len(doneOrder.Events)-1].At
+	oldDoneAt := now.Add(-8 * 24 * time.Hour).Truncate(time.Microsecond)
+	_, err = env.db.ExecContext(ctx, `update order_events set at = $1 where order_id = $2 and type = 'completed'`, oldDoneAt, undoneID)
+	require.NoError(t, err)
+	require.NotEmpty(t, completedAt)
+	_, code = env.adminOrder(t, "/order.undo", map[string]any{"id": undoneID, "eventAt": oldDoneAt.Format(time.RFC3339Nano)})
+	require.Empty(t, code)
+
+	got, err := apiorder.Cleanup(ctx, env.files, policy, now)
+	require.NoError(t, err)
+	assert.Equal(t, apiorder.CleanupResult{DoneFiles: 0, AbandonedFiles: 1, Slips: 0}, got)
+
+	assertExists(fileKey(abandonedID), false)
+	assertExists(fileKey(discID), true)
+	assertExists(slipKey(reviewID), true)
+	assert.Equal(t, http.StatusOK, getStatus("/order.slip?orderId="+reviewID))
+	assertExists(fileKey(undoneID), true)
+
+	_, res = env.submitSlip(t, abandonedTok, samplePNG)
+	assert.False(t, res.OK)
+	if res.Error != nil {
+		assert.Equal(t, "CONFLICT", res.Error.Code)
+	}
+	var stillAbandoned string
+	require.NoError(t, env.db.QueryRowContext(ctx, `select status from orders where id = $1`, abandonedID).Scan(&stillAbandoned))
+	assert.Equal(t, apiorder.StatusAwaitingPayment, stillAbandoned)
+	var slipCount int
+	require.NoError(t, env.db.QueryRowContext(ctx, `select count(*) from order_slips where order_id = $1`, abandonedID).Scan(&slipCount))
+	assert.Equal(t, 0, slipCount)
+
+	_, res = env.postJSON(t, "/order.requestDiscount", map[string]any{"token": abandonedTok, "requested": true}, "")
+	assert.False(t, res.OK)
+	if res.Error != nil {
+		assert.Equal(t, "CONFLICT", res.Error.Code)
+	}
+
+	_, res = env.postJSON(t, "/order.getByToken", map[string]any{"token": abandonedTok}, "")
+	require.True(t, res.OK)
+	var fetched apiorder.Order
+	require.NoError(t, json.Unmarshal(res.Result, &fetched))
+	require.Len(t, fetched.Files, 1)
+	assert.NotNil(t, fetched.Files[0].PurgedAt)
+
+	// Once discount decision ages past 48h, files purge and setDiscount/list exclude it
+	_, err = env.db.ExecContext(ctx, `update order_events set at = $1 where order_id = $2 and type = 'discount_agreed'`, now.Add(-49*time.Hour), discID)
+	require.NoError(t, err)
+	got, err = apiorder.Cleanup(ctx, env.files, policy, now)
+	require.NoError(t, err)
+	assert.Equal(t, apiorder.CleanupResult{AbandonedFiles: 1}, got)
+	assertExists(fileKey(discID), false)
+
+	_, code = env.adminOrder(t, "/order.setDiscount", map[string]any{"id": discID, "total": 3})
+	assert.Equal(t, "CONFLICT", code)
+
+	_, err = env.db.ExecContext(ctx, `update orders set created_at = $1 where id = $2`, now.Add(-1*time.Hour), discID)
+	require.NoError(t, err)
+	_, res = env.postJSON(t, "/order.list", map[string]any{}, env.token)
+	require.True(t, res.OK)
+	var list apiorder.ListResult
+	require.NoError(t, json.Unmarshal(res.Result, &list))
+	for _, o := range list.Items {
+		assert.NotEqual(t, discID, o.ID)
+	}
+}
+
+func TestOrderUndoRejectsPurgedArtifacts(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := pgctx.NewContext(t.Context(), env.db)
+	settings := [][]pricing.PageSettings{{{Paper: "a4", Color: "bw", Sides: 1, Copies: 1}}}
+	now := time.Now().UTC()
+	policy := apiorder.CleanupPolicy{
+		DoneFiles:      7 * 24 * time.Hour,
+		AbandonedFiles: 48 * time.Hour,
+		Slips:          90 * 24 * time.Hour,
+	}
+
+	// 1. Purged discount_agreed order must reject undo and stay out of order.list
+	discTok := env.createOrder(t, "ติดล็อก", "0812345691", settings, samplePDF, "lock.pdf")
+	var discID string
+	require.NoError(t, env.db.QueryRowContext(ctx, `select id from orders where token = $1`, discTok).Scan(&discID))
+	_, res := env.postJSON(t, "/order.requestDiscount", map[string]any{"token": discTok, "requested": true}, "")
+	require.True(t, res.OK)
+	_, code := env.adminOrder(t, "/order.setDiscount", map[string]any{"id": discID, "total": 4})
+	require.Empty(t, code)
+	oldAgreed := now.Add(-49 * time.Hour).Truncate(time.Microsecond)
+	_, err := env.db.ExecContext(ctx, `update orders set created_at = $1 where id = $2`, now.Add(-72*time.Hour), discID)
+	require.NoError(t, err)
+	_, err = env.db.ExecContext(ctx, `update order_events set at = $1 where order_id = $2 and type = 'discount_agreed'`, oldAgreed, discID)
+	require.NoError(t, err)
+	got, err := apiorder.Cleanup(ctx, env.files, policy, now)
+	require.NoError(t, err)
+	require.Equal(t, 1, got.AbandonedFiles)
+
+	_, code = env.adminOrder(t, "/order.undo", map[string]any{"id": discID, "eventAt": oldAgreed.Format(time.RFC3339Nano)})
+	assert.Equal(t, "CONFLICT", code)
+	_, res = env.postJSON(t, "/order.list", map[string]any{}, env.token)
+	require.True(t, res.OK)
+	var list apiorder.ListResult
+	require.NoError(t, json.Unmarshal(res.Result, &list))
+	for _, o := range list.Items {
+		assert.NotEqual(t, discID, o.ID)
+	}
+
+	// 2. Purged done order must reject undo on completed
+	doneTok := env.createOrder(t, "เสร็จแล้วลบ", "0812345692", settings, samplePDF, "done.pdf")
+	_, res = env.submitSlip(t, doneTok, samplePNG)
+	require.True(t, res.OK)
+	var doneOrd apiorder.Order
+	require.NoError(t, json.Unmarshal(res.Result, &doneOrd))
+	_, code = env.adminOrder(t, "/order.reviewSlip", map[string]any{"id": doneOrd.ID, "approved": true})
+	require.Empty(t, code)
+	_, res = env.postJSON(t, "/order.chooseReceive", map[string]any{"token": doneTok, "receive": map[string]any{"method": "pickup"}}, "")
+	require.True(t, res.OK)
+	_, code = env.adminOrder(t, "/order.advance", map[string]any{"id": doneOrd.ID, "from": apiorder.StatusPrinting})
+	require.Empty(t, code)
+	_, code = env.adminOrder(t, "/order.advance", map[string]any{"id": doneOrd.ID, "from": apiorder.StatusReady})
+	require.Empty(t, code)
+	oldDone := now.Add(-8 * 24 * time.Hour).Truncate(time.Microsecond)
+	_, err = env.db.ExecContext(ctx, `update order_events set at = $1 where order_id = $2 and type = 'completed'`, oldDone, doneOrd.ID)
+	require.NoError(t, err)
+	got, err = apiorder.Cleanup(ctx, env.files, policy, now)
+	require.NoError(t, err)
+	require.Equal(t, 1, got.DoneFiles)
+
+	_, code = env.adminOrder(t, "/order.undo", map[string]any{"id": doneOrd.ID, "eventAt": oldDone.Format(time.RFC3339Nano)})
+	assert.Equal(t, "CONFLICT", code)
+	afterDone, code := env.adminOrder(t, "/order.get", map[string]any{"id": doneOrd.ID})
+	require.Empty(t, code)
+	assert.Equal(t, apiorder.StatusDone, afterDone.Status)
+
+	// 3. Purged slip must reject undo on both slip_approved and slip_rejected
+	for _, tc := range []struct {
+		name     string
+		phone    string
+		approved bool
+		wantSt   string
+		evType   string
+	}{
+		{"approved", "0812345693", true, apiorder.StatusPrinting, "slip_approved"},
+		{"rejected", "0812345694", false, apiorder.StatusSlipRejected, "slip_rejected"},
+	} {
+		t.Run("purged_slip_"+tc.name, func(t *testing.T) {
+			tok := env.createOrder(t, "สลิปลบ", tc.phone, settings, samplePDF, "slip.pdf")
+			_, res := env.submitSlip(t, tok, samplePNG)
+			require.True(t, res.OK)
+			var ord apiorder.Order
+			require.NoError(t, json.Unmarshal(res.Result, &ord))
+			payload := map[string]any{"id": ord.ID, "approved": tc.approved}
+			if !tc.approved {
+				payload["reason"] = "blurry"
+			}
+			_, code := env.adminOrder(t, "/order.reviewSlip", payload)
+			require.Empty(t, code)
+			oldSlip := now.Add(-91 * 24 * time.Hour).Truncate(time.Microsecond)
+			_, err := env.db.ExecContext(ctx, `update order_slips set uploaded_at = $1 where order_id = $2`, oldSlip, ord.ID)
+			require.NoError(t, err)
+			_, err = env.db.ExecContext(ctx, `update order_events set at = $1 where order_id = $2 and type = $3`, oldSlip, ord.ID, tc.evType)
+			require.NoError(t, err)
+			got, err := apiorder.Cleanup(ctx, env.files, policy, now)
+			require.NoError(t, err)
+			require.Equal(t, 1, got.Slips)
+
+			_, code = env.adminOrder(t, "/order.undo", map[string]any{"id": ord.ID, "eventAt": oldSlip.Format(time.RFC3339Nano)})
+			assert.Equal(t, "CONFLICT", code)
+			after, code := env.adminOrder(t, "/order.get", map[string]any{"id": ord.ID})
+			require.Empty(t, code)
+			assert.Equal(t, tc.wantSt, after.Status)
+		})
+	}
 }

@@ -15,6 +15,7 @@ import (
 
 	"github.com/ffe111/PrintAnywhere/backend/api"
 	apiauth "github.com/ffe111/PrintAnywhere/backend/api/auth"
+	apiorder "github.com/ffe111/PrintAnywhere/backend/api/order"
 	"github.com/ffe111/PrintAnywhere/backend/pkg/config"
 	"github.com/ffe111/PrintAnywhere/backend/pkg/storage"
 	"github.com/ffe111/PrintAnywhere/backend/schema"
@@ -61,6 +62,54 @@ func run() error {
 	files, err := storage.New(cfg.StorageDir)
 	if err != nil {
 		return err
+	}
+
+	if cfg.CleanupInterval > 0 {
+		policy := apiorder.CleanupPolicy{
+			DoneFiles:      cfg.FileRetentionDone,
+			AbandonedFiles: cfg.FileRetentionAbandoned,
+			Slips:          cfg.SlipRetention,
+		}
+		if policy.DoneFiles > 0 || policy.AbandonedFiles > 0 || policy.Slips > 0 {
+			cleanupCtx, cancelCleanup := context.WithCancel(context.Background())
+			cleanupDone := make(chan struct{})
+			go func() {
+				defer close(cleanupDone)
+				runPass := func() {
+					passCtx, cancel := context.WithTimeout(cleanupCtx, 5*time.Minute)
+					defer cancel()
+					res, err := apiorder.Cleanup(pgctx.NewContext(passCtx, db), files, policy, time.Now())
+					if err != nil {
+						if cleanupCtx.Err() == nil {
+							slog.Error("storage cleanup failed", "error", err)
+						}
+						return
+					}
+					if res.DoneFiles > 0 || res.AbandonedFiles > 0 || res.Slips > 0 {
+						slog.Info("storage cleanup completed",
+							"doneFiles", res.DoneFiles,
+							"abandonedFiles", res.AbandonedFiles,
+							"slips", res.Slips,
+						)
+					}
+				}
+				runPass()
+				ticker := time.NewTicker(cfg.CleanupInterval)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-cleanupCtx.Done():
+						return
+					case <-ticker.C:
+						runPass()
+					}
+				}
+			}()
+			defer func() {
+				cancelCleanup()
+				<-cleanupDone
+			}()
+		}
 	}
 
 	mux := httpmux.New()
