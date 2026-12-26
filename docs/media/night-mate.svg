@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-labelledby="title desc">
+  <title id="title">พี่กะดึก — มาสคอต PrintAnywhere</title>
+  <desc id="desc">เครื่องพิมพ์สีขาวตาโต มีกระดาษออกจากช่องพิมพ์ บนพื้นเหลืองลายจุด</desc>
+  <defs>
+    <clipPath id="card"><rect x="4" y="4" width="152" height="152" rx="29"/></clipPath>
+    <pattern id="dots" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <circle cx="4" cy="4" r="1.85" fill="#d79b09"/>
+    </pattern>
+  </defs>
+  <rect x="4" y="4" width="152" height="152" rx="29" fill="#ffd60a"/>
+  <g clip-path="url(#card)">
+    <path d="M0 95h160v65H0z" fill="url(#dots)"/>
+    <ellipse cx="83" cy="135" rx="52" ry="9" fill="#e1a407"/>
+  </g>
+  <rect x="4" y="4" width="152" height="152" rx="29" fill="none" stroke="#17181a" stroke-width="4"/>
+  <path d="M126 18q2 8 10 10-8 2-10 10-2-8-10-10 8-2 10-10z" fill="#fffdf3" stroke="#17181a" stroke-width="2" stroke-linejoin="round"/>
+  <g transform="translate(14 31) scale(1.1)">
+    <rect x="28" y="4" width="64" height="16" rx="5" fill="#17181a"/>
+    <rect x="8" y="16" width="104" height="62" rx="15" fill="#fff" stroke="#17181a" stroke-width="5"/>
+    <ellipse cx="40" cy="41" rx="8" ry="11" fill="#17181a"/>
+    <ellipse cx="80" cy="41" rx="8" ry="11" fill="#17181a"/>
+    <circle cx="43" cy="37" r="3" fill="#fff"/>
+    <circle cx="83" cy="37" r="3" fill="#fff"/>
+    <path d="M40 66h40v29H40z" fill="#fff" stroke="#17181a" stroke-width="4"/>
+    <path d="M47 78h26M47 86h16" stroke="#17181a" stroke-width="3"/>
+    <rect x="32" y="62" width="56" height="7" rx="3.5" fill="#17181a"/>
+  </g>
+</svg>
