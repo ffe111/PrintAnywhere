@@ -1,4 +1,4 @@
-import type { Handle } from 'remix/component'
+import { unsafeHTML, type Handle } from 'remix/component'
 
 import { formatBaht, type PriceTable } from '../shared/pricing.ts'
 import { SHOP } from '../shared/shop.ts'
@@ -10,19 +10,63 @@ import { RiderLogo } from './public/rider-logo.tsx'
 import { StreetHero } from './public/street-hero.tsx'
 import { ChatButton, SiteHeader, telHref } from './site-header.tsx'
 
+const TITLE = `ร้านปริ้น 24 ชม. พหลโยธิน 40 สั่งปริ้นออนไลน์ | ${SHOP.name}`
+const DESCRIPTION =
+  'ร้านปริ้นและถ่ายเอกสารเปิด 24 ชม. ซอยพหลโยธิน 40 เสนานิคม จตุจักร ส่งไฟล์ เช็คราคา สั่งปริ้นออนไลน์ รับที่ร้านหรือให้ไรเดอร์ไปส่ง'
+const PAGE_URL = `${SHOP.siteUrl}/`
+const SHARE_IMAGE = `${SHOP.siteUrl}/og.jpg`
+
+/** ข้อมูลร้านให้เครื่องมือค้นหาอ่าน */
+const BUSINESS_JSON = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'LocalBusiness',
+  '@id': `${PAGE_URL}#shop`,
+  name: SHOP.name,
+  description: DESCRIPTION,
+  url: PAGE_URL,
+  image: SHARE_IMAGE,
+  logo: `${SHOP.siteUrl}/logo.png`,
+  telephone: SHOP.phones.map((phone) => `+66${phone.replaceAll('-', '').slice(1)}`),
+  address: {
+    '@type': 'PostalAddress',
+    streetAddress: '2/269 ซอยพหลโยธิน 40 แยก 4 แขวงเสนานิคม',
+    addressLocality: 'เขตจตุจักร',
+    addressRegion: 'กรุงเทพมหานคร',
+    postalCode: '10900',
+    addressCountry: 'TH',
+  },
+  hasMap: SHOP.mapUrl,
+  openingHoursSpecification: {
+    '@type': 'OpeningHoursSpecification',
+    dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+    opens: '00:00',
+    closes: '23:59',
+  },
+})
+
 export function HomePage(handle: Handle<{ prices: PriceTable; now: Date }>) {
   return () => {
     let { prices } = handle.props
     let now = handle.props.now.toISOString()
     return (
       <Document
-        title={`สั่งปริ้นเอกสารออนไลน์ เปิด 24 ชม. | ${SHOP.name}`}
+        title={TITLE}
         head={
           <>
-            <meta
-              name="description"
-              content="ร้านปริ้นที่ไม่ปิด ส่งไฟล์ เช็คราคา และสั่งปริ้นออนไลน์ได้ทุกเวลา รับที่ร้านซอยพหลโยธิน 40 หรือให้ไรเดอร์ไปส่ง"
-            />
+            <meta name="description" content={DESCRIPTION} />
+            <link rel="canonical" href={PAGE_URL} />
+            <meta name="theme-color" content="#17181a" />
+            <meta property="og:type" content="website" />
+            <meta property="og:locale" content="th_TH" />
+            <meta property="og:site_name" content={SHOP.name} />
+            <meta property="og:title" content={TITLE} />
+            <meta property="og:description" content={DESCRIPTION} />
+            <meta property="og:url" content={PAGE_URL} />
+            <meta property="og:image" content={SHARE_IMAGE} />
+            <meta property="og:image:width" content="1200" />
+            <meta property="og:image:height" content="630" />
+            <meta name="twitter:card" content="summary_large_image" />
+            <script type="application/ld+json" innerHTML={unsafeHTML(BUSINESS_JSON)} />
             <link rel="stylesheet" href="/customer.css" />
             <link rel="stylesheet" href="/home.css" />
             <link rel="stylesheet" href="/order.css" />

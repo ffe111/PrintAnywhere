@@ -30,7 +30,7 @@ export function Neighbors(handle: Handle<{ hour: number }>) {
     let { hour } = handle.props
     return (
       <div class="stage">
-        <img src="/street/back.svg" alt="" />
+        <img src="/street/back.svg" alt="" fetchPriority="high" />
         <svg viewBox={STREET_VIEW}>
           <defs>
             <pattern id="slats" width="20" height="7.5" patternUnits="userSpaceOnUse">
@@ -64,7 +64,7 @@ export function Neighbors(handle: Handle<{ hour: number }>) {
             )
           })}
         </svg>
-        <img src="/street/kerb.svg" alt="" />
+        <img src="/street/kerb.svg" alt="" fetchPriority="high" />
       </div>
     )
   }
@@ -98,7 +98,7 @@ export function Rider(handle: Handle<{ app: RiderApp }>) {
         <i class="wind" />
         <i class="wheel" />
         <i class="wheel" />
-        <img src={`/street/rider-${handle.props.app}.svg`} alt="" />
+        <img src={`/street/rider-${handle.props.app}.svg`} alt="" width={180} height={158} />
       </div>
     </div>
   )

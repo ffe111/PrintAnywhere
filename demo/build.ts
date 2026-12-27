@@ -47,6 +47,7 @@ function page(title: string, entry: string, styles: string[]) {
 <meta name="robots" content="noindex">
 <title>${title}</title>
 <link rel="icon" href="${BASE}/logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,600;0,700;1,900&amp;family=Prompt:wght@400;500;600&amp;display=swap">
 ${styles.map((name) => `<link rel="stylesheet" href="${BASE}/${name}.css">`).join('\n')}
 <style>.demo-note{padding:7px 20px;background:#fff3b0;color:#17181a;font-size:14px;text-align:center}</style>
 </head>

@@ -10,6 +10,9 @@ export interface DocumentProps {
 }
 
 const DEFAULT_TITLE = 'PrintAnywhere'
+// โหลดจาก <link> ไม่ใช้ @import ใน CSS เบราว์เซอร์จะได้เริ่มโหลดฟอนต์พร้อม base.css
+const FONTS_URL =
+  'https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,600;0,700;1,900&family=Prompt:wght@400;500;600&display=swap'
 
 export function Document(handle: Handle<DocumentProps>) {
   return () => {
@@ -23,6 +26,9 @@ export function Document(handle: Handle<DocumentProps>) {
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <meta name="color-scheme" content="light" />
           <link rel="icon" type="image/png" href="/logo.png" />
+          <link rel="preconnect" href="https://fonts.googleapis.com" />
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+          <link rel="stylesheet" href={FONTS_URL} />
           <title>{title}</title>
           <link rel="stylesheet" href="/base.css" />
           {head}
