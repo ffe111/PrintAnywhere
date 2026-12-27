@@ -8,7 +8,12 @@ export function AdminLayout(handle: Handle<{ title: string; dark: boolean; child
     return (
       <Document
         title={`${title} | หลังบ้าน`}
-        head={<link rel="stylesheet" href="/admin.css" />}
+        head={
+          <>
+            <meta name="robots" content="noindex" />
+            <link rel="stylesheet" href="/admin.css" />
+          </>
+        }
       >
         <div class={dark ? 'admin dark' : 'admin'}>{children}</div>
       </Document>

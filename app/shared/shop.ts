@@ -1,5 +1,7 @@
 export const SHOP = {
   name: 'ถ่ายเอกสารด่วนจี๋ สาขา 3',
+  /** ที่อยู่เว็บจริง ใช้กับ canonical และการแชร์ลิงก์ เปลี่ยนโดเมนต้องแก้ robots.txt และ sitemap.xml ด้วย */
+  siteUrl: 'https://xnxxprinter.duckdns.org',
   address: 'ซอยพหลโยธิน 40 แยก 4',
   fullAddress: '2/269 ซอยพหลโยธิน 40 แยก 4 แขวงเสนานิคม เขตจตุจักร กรุงเทพฯ 10900',
   /** หมุดของร้านใน Google Maps */

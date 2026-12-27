@@ -5,6 +5,7 @@ import { router } from '../router.ts'
 import { routes } from '../routes.ts'
 import type { Order } from '../shared/order.ts'
 import { DEFAULT_PRICES } from '../shared/pricing.ts'
+import { SHOP } from '../shared/shop.ts'
 
 const ORIGINAL_FETCH = globalThis.fetch
 const ORIGINAL_BACKEND_URL = process.env.BACKEND_URL
@@ -47,6 +48,24 @@ describe('root controller', () => {
 
     let headers = { 'If-None-Match': response.headers.get('ETag')! }
     assert.equal((await router.fetch(new Request(url, { headers }))).status, 304)
+  })
+
+  it('GET / tells search engines about the shop, at one address everywhere', async () => {
+    process.env.BACKEND_URL = 'http://go.local'
+    globalThis.fetch = async () => Response.json({ ok: true, result: DEFAULT_PRICES })
+
+    let html = await (await router.fetch(new URL('/', 'http://localhost'))).text()
+    assert.ok(html.includes(`<link rel="canonical" href="${SHOP.siteUrl}/"`))
+    assert.ok(html.includes(`content="${SHOP.siteUrl}/og.jpg"`))
+    let json = /<script type="application\/ld\+json">(.*?)<\/script>/s.exec(html)![1]
+    let business = JSON.parse(json)
+    assert.equal(business.url, `${SHOP.siteUrl}/`)
+    assert.equal(business.telephone[0], '+66958482945')
+
+    let text = async (path: string) =>
+      (await router.fetch(new URL(path, 'http://localhost'))).text()
+    assert.ok((await text('/robots.txt')).includes(`Sitemap: ${SHOP.siteUrl}/sitemap.xml`))
+    assert.ok((await text('/sitemap.xml')).includes(`<loc>${SHOP.siteUrl}/</loc>`))
   })
 
   it('GET / returns the home page', async () => {

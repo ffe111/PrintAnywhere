@@ -7,7 +7,15 @@ export function LoginPage(handle: Handle<{ error?: string }>) {
   return () => {
     let { error } = handle.props
     return (
-      <Document title="เข้าสู่ระบบ | หลังบ้าน" head={<link rel="stylesheet" href="/admin.css" />}>
+      <Document
+        title="เข้าสู่ระบบ | หลังบ้าน"
+        head={
+          <>
+            <meta name="robots" content="noindex" />
+            <link rel="stylesheet" href="/admin.css" />
+          </>
+        }
+      >
         <main class="login">
           <form class="login-card" action={routes.admin.submitLogin.href()} method="post">
             <img src="/logo.png" alt="ถ่ายเอกสารด่วนจี๋ สาขา 3" width={112} height={112} />
