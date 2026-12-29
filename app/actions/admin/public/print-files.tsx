@@ -1,8 +1,15 @@
 import { on, type Handle } from 'remix/component'
 
 import { routes } from '../../../routes.ts'
-import { describeBorder, jobKey, PAPER_LABELS, type Order } from '../../../shared/order.ts'
-import { formatBaht, sheetCount, type Paper, type PrintJob } from '../../../shared/pricing.ts'
+import {
+  describeBorder,
+  idPhotoSize,
+  PAPER_LABELS,
+  workSteps,
+  type Order,
+  type WorkStep,
+} from '../../../shared/order.ts'
+import { formatBaht, isIdPhoto, unitOf, type Paper, type PrintJob } from '../../../shared/pricing.ts'
 import { isPhoto } from '../../../shared/sheets.ts'
 
 /** ขนาดกระดาษเป็นมิลลิเมตร ใช้วาดให้เห็นว่าใบไหนใหญ่กว่า */
@@ -11,6 +18,16 @@ const PAPER_SIZE: Record<Paper, [width: number, height: number]> = {
   a5: [148, 210],
   'photo-a4': [210, 297],
   'photo-4r': [102, 152],
+  // เล็กเกินกว่าจะวาดตามจริง
+  'id-1': [72, 94],
+  'id-1-5': [86, 113],
+  'id-2': [100, 132],
+}
+
+const DONE_LABELS: Record<WorkStep['kind'], string> = {
+  print: 'ปริ้นแล้ว',
+  copy: 'ถ่ายแล้ว',
+  laminate: 'เคลือบแล้ว',
 }
 
 /**
@@ -57,15 +74,15 @@ export function PrintFiles(
                 )}
               </header>
               <ul class="print-jobs">
-                {file.jobs.map((job, index) => {
-                  let key = jobKey(file.id, index)
+                {workSteps(file).map((step) => {
+                  let { key, kind, job, sheets } = step
                   let printed = order.printed.includes(key)
                   return (
-                    <li key={key} data-printed={printed ? 'true' : undefined}>
+                    <li key={key} data-kind={kind} data-printed={printed ? 'true' : undefined}>
                       <SheetIcon job={job} />
-                      <JobSettings job={job} wholeFile={job.pageCount === file.pages} />
+                      <JobSettings step={step} wholeFile={job.pageCount === file.pages} />
                       <p class="sheets">
-                        <strong>{formatBaht(sheetCount(job))}</strong> แผ่น
+                        <strong>{formatBaht(sheets)}</strong> {unitOf(job.paper)}
                       </p>
                       {onToggle && (
                         <label class="tick">
@@ -77,7 +94,7 @@ export function PrintFiles(
                               onToggle(key, event.currentTarget.checked)
                             })}
                           />
-                          ปริ้นแล้ว
+                          {DONE_LABELS[kind]}
                         </label>
                       )}
                       {justTicked === key && printed && (
@@ -107,21 +124,32 @@ export function PrintFiles(
   }
 }
 
-function JobSettings(handle: Handle<{ job: PrintJob; wholeFile: boolean }>) {
+function JobSettings(handle: Handle<{ step: WorkStep; wholeFile: boolean }>) {
   return () => {
-    let { job, wholeFile } = handle.props
+    let { step, wholeFile } = handle.props
+    let { job } = step
+    let { kind } = step
+    let idPhoto = isIdPhoto(job.paper)
+    let sets = { print: job.copies, copy: job.photocopies ?? 0, laminate: setCount(job) }[kind]
     let photo = isPhoto(job.paper)
     let settings: { label: string; value: string; note?: string; mark?: string }[] = [
       {
-        label: 'หน้า',
+        label: { print: 'หน้า', copy: 'ถ่ายเอกสาร หน้า', laminate: 'เคลือบ หน้า' }[kind],
         value: job.pageRange,
-        note: wholeFile ? 'ทั้งไฟล์' : 'เฉพาะหน้านี้',
+        note:
+          kind === 'copy'
+            ? 'จากแผ่นที่ปริ้น'
+            : kind === 'laminate'
+              ? 'ทุกแผ่น'
+              : wholeFile
+                ? 'ทั้งไฟล์'
+                : 'เฉพาะหน้านี้',
         mark: wholeFile ? undefined : 'pages',
       },
       {
-        label: 'กระดาษ',
-        value: PAPER_LABELS[job.paper],
-        note: photo ? '180 แกรม' : '80 แกรม',
+        label: idPhoto ? 'รูปติดบัตร' : 'กระดาษ',
+        value: PAPER_LABELS[job.paper].replace('รูปติดบัตร ', ''),
+        note: isIdPhoto(job.paper) ? idPhotoSize(job.paper) : photo ? '180 แกรม' : '80 แกรม',
         mark: job.paper === 'a4' ? undefined : 'paper',
       },
       {
@@ -143,8 +171,14 @@ function JobSettings(handle: Handle<{ job: PrintJob; wholeFile: boolean }>) {
           },
       {
         label: 'จำนวน',
-        value: `${formatBaht(job.copies)} ชุด`,
-        mark: job.copies === 1 ? undefined : 'copies',
+        value: `${formatBaht(sets)} ${idPhoto ? 'รูป' : 'ชุด'}`,
+        note:
+          kind === 'print' && job.photocopies
+            ? 'เก็บไว้ถ่ายต่อ'
+            : idPhoto && job.pageCount > 1
+              ? 'ต่อหนึ่งหน้า'
+              : undefined,
+        mark: sets === 1 ? undefined : 'copies',
       },
     ]
     return (
@@ -216,9 +250,13 @@ function SheetIcon(handle: Handle<{ job: PrintJob }>) {
   }
 }
 
+function setCount(job: PrintJob): number {
+  return job.copies + (job.photocopies ?? 0)
+}
+
 /** กระดาษชนิดเดียวกันแต่แยกพิมพ์หลายรอบ หน้าจึงสลับกัน */
 function needsCollating(jobs: PrintJob[]): boolean {
   return jobs.some((job, index) =>
-    jobs.slice(index + 1).some((other) => other.paper === job.paper && other.copies === job.copies),
+    jobs.slice(index + 1).some((other) => other.paper === job.paper && setCount(other) === setCount(job)),
   )
 }

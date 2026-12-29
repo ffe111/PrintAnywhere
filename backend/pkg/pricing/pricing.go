@@ -1,7 +1,6 @@
 package pricing
 
 import (
-	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -15,6 +14,9 @@ const (
 	PaperA5      = "a5"
 	PaperPhoto4R = "photo-4r"
 	PaperPhotoA4 = "photo-a4"
+	PaperID1     = "id-1"
+	PaperID15    = "id-1-5"
+	PaperID2     = "id-2"
 
 	ColorBW    = "bw"
 	ColorColor = "color"
@@ -31,6 +33,26 @@ var RateKeys = []string{
 	"a5-color-double",
 	"photo-4r",
 	"photo-a4",
+	"copy-a4-bw-single",
+	"copy-a4-bw-double",
+	"copy-a4-color-single",
+	"copy-a4-color-double",
+	"id-1-6",
+	"id-1-12",
+	"id-1-next",
+	"id-1-5-6",
+	"id-1-5-12",
+	"id-1-5-next",
+	"id-2-6",
+	"id-2-12",
+	"id-2-next",
+	"laminate-a4",
+	"laminate-a5",
+	"laminate-card",
+	"copy-a5-bw-single",
+	"copy-a5-bw-double",
+	"copy-a5-color-single",
+	"copy-a5-color-double",
 }
 
 var bangkokZone = time.FixedZone("Asia/Bangkok", 7*3600)
@@ -42,17 +64,23 @@ type PageSettings struct {
 	Copies int    `json:"copies"`
 	// Borderless fills the whole sheet. Only A4 photo paper offers it.
 	Borderless bool `json:"borderless"`
+	// Photocopies are extra sets copied from the printed one. Only A4 and A5 offer them.
+	Photocopies int `json:"photocopies"`
+	// Laminate covers every sheet of this page, printed or copied.
+	Laminate bool `json:"laminate"`
 }
 
 type Sheet struct {
-	Paper      string `json:"paper"`
-	Color      string `json:"color"`
-	Sides      int    `json:"sides"`
-	Copies     int    `json:"copies"`
-	Front      int    `json:"front"`
-	Back       *int   `json:"back"`
-	MixedColor bool   `json:"mixedColor"`
-	Borderless bool   `json:"borderless"`
+	Paper       string `json:"paper"`
+	Color       string `json:"color"`
+	Sides       int    `json:"sides"`
+	Copies      int    `json:"copies"`
+	Front       int    `json:"front"`
+	Back        *int   `json:"back"`
+	MixedColor  bool   `json:"mixedColor"`
+	Borderless  bool   `json:"borderless"`
+	Photocopies int    `json:"photocopies"`
+	Laminate    bool   `json:"laminate"`
 }
 
 type PrintJob struct {
@@ -64,6 +92,9 @@ type PrintJob struct {
 	Copies    int    `json:"copies"`
 	// Borderless is set only for A4 photo paper, and missing on orders placed before the choice existed.
 	Borderless *bool `json:"borderless,omitempty"`
+	// Photocopies are sets copied from the printed one, on top of Copies.
+	Photocopies int  `json:"photocopies,omitempty"`
+	Laminate    bool `json:"laminate,omitempty"`
 }
 
 type BulkTier struct {
@@ -94,6 +125,8 @@ type Quote struct {
 	MinimumTopUp float64     `json:"minimumTopUp"`
 	// Discount is what the shop took off. Total already excludes it.
 	Discount float64 `json:"discount,omitempty"`
+	// Delivery is the rider fee paid to the shop. Total includes it.
+	Delivery float64 `json:"delivery,omitempty"`
 	Total    float64 `json:"total"`
 }
 
@@ -110,6 +143,29 @@ func DefaultPrices() PriceTable {
 			"a5-color-double": 6,
 			"photo-4r":        10,
 			"photo-a4":        20,
+
+			"copy-a4-bw-single":    2,
+			"copy-a4-bw-double":    3,
+			"copy-a4-color-single": 5,
+			"copy-a4-color-double": 7,
+			"copy-a5-bw-single":    3,
+			"copy-a5-bw-double":    4,
+			"copy-a5-color-single": 5,
+			"copy-a5-color-double": 6,
+
+			"id-1-6":      70,
+			"id-1-12":     90,
+			"id-1-next":   60,
+			"id-1-5-6":    90,
+			"id-1-5-12":   110,
+			"id-1-5-next": 80,
+			"id-2-6":      110,
+			"id-2-12":     130,
+			"id-2-next":   90,
+
+			"laminate-a4":   20,
+			"laminate-a5":   15,
+			"laminate-card": 10,
 		},
 		A4Bulk: A4Bulk{
 			BW: []BulkTier{
@@ -127,12 +183,33 @@ func DefaultPrices() PriceTable {
 	}
 }
 
+func IsIDPhoto(paper string) bool {
+	return paper == PaperID1 || paper == PaperID15 || paper == PaperID2
+}
+
+// IsPhoto reports paper that always prints in color on one side.
 func IsPhoto(paper string) bool {
-	return paper == PaperPhoto4R || paper == PaperPhotoA4
+	return paper == PaperPhoto4R || paper == PaperPhotoA4 || IsIDPhoto(paper)
 }
 
 func IsValidPaper(paper string) bool {
-	return paper == PaperA4 || paper == PaperA5 || paper == PaperPhoto4R || paper == PaperPhotoA4
+	return paper == PaperA4 || paper == PaperA5 || IsPhoto(paper)
+}
+
+// StapleSheets counts the sheets of one copy that go under the stapler.
+func StapleSheets(pages []PageSettings) int {
+	count := 0
+	for _, sheet := range ToSheets(pages) {
+		if !IsPhoto(sheet.Paper) && !sheet.Laminate {
+			count++
+		}
+	}
+	return count
+}
+
+// IsValidIDPhotoCount reports whether ID photos are sold in this quantity: half a dozen, or full dozens.
+func IsValidIDPhotoCount(count int) bool {
+	return count == 6 || (count > 0 && count%12 == 0)
 }
 
 func SheetCount(job PrintJob) int {
@@ -145,6 +222,10 @@ func EffectiveSettings(s PageSettings) PageSettings {
 		s.Sides = 1
 	}
 	s.Borderless = s.Borderless && s.Paper == PaperPhotoA4
+	if s.Paper != PaperA4 && s.Paper != PaperA5 {
+		s.Photocopies = 0
+	}
+	s.Laminate = s.Laminate && (s.Paper == PaperA4 || s.Paper == PaperA5 || s.Paper == PaperPhotoA4)
 	return s
 }
 
@@ -156,7 +237,9 @@ func ToSheets(pages []PageSettings) []Sheet {
 		mixedColor := false
 		if i+1 < len(pages) {
 			next := EffectiveSettings(pages[i+1])
-			if front.Sides == 2 && next.Sides == 2 && next.Paper == front.Paper && next.Copies == front.Copies {
+			if front.Sides == 2 && next.Sides == 2 && next.Paper == front.Paper &&
+				next.Copies == front.Copies && next.Photocopies == front.Photocopies &&
+				next.Laminate == front.Laminate {
 				mixedColor = next.Color != front.Color
 				b := i + 2
 				back = &b
@@ -168,14 +251,16 @@ func ToSheets(pages []PageSettings) []Sheet {
 			color = ColorColor
 		}
 		sheets = append(sheets, Sheet{
-			Paper:      front.Paper,
-			Color:      color,
-			Sides:      front.Sides,
-			Copies:     front.Copies,
-			Front:      i + 1 - boolToInt(back != nil),
-			Back:       back,
-			MixedColor: mixedColor,
-			Borderless: front.Borderless,
+			Paper:       front.Paper,
+			Color:       color,
+			Sides:       front.Sides,
+			Copies:      front.Copies,
+			Front:       i + 1 - boolToInt(back != nil),
+			Back:        back,
+			MixedColor:  mixedColor,
+			Borderless:  front.Borderless,
+			Photocopies: front.Photocopies,
+			Laminate:    front.Laminate,
 		})
 	}
 	return sheets
@@ -195,7 +280,9 @@ func ToJobs(pages []PageSettings) []PrintJob {
 		idx := -1
 		for i := len(groups) - 1; i >= 0; i-- {
 			c := groups[i].sheet
-			if c.Paper == sheet.Paper && c.Color == sheet.Color && c.Sides == sheet.Sides && c.Copies == sheet.Copies && c.Borderless == sheet.Borderless {
+			if c.Paper == sheet.Paper && c.Color == sheet.Color && c.Sides == sheet.Sides && c.Copies == sheet.Copies &&
+				c.Borderless == sheet.Borderless && c.Photocopies == sheet.Photocopies &&
+				c.Laminate == sheet.Laminate {
 				idx = i
 				break
 			}
@@ -211,12 +298,14 @@ func ToJobs(pages []PageSettings) []PrintJob {
 	jobs := make([]PrintJob, 0, len(groups))
 	for _, g := range groups {
 		job := PrintJob{
-			PageRange: formatRange(g.pages),
-			PageCount: len(g.pages),
-			Paper:     g.sheet.Paper,
-			Color:     g.sheet.Color,
-			Sides:     g.sheet.Sides,
-			Copies:    g.sheet.Copies,
+			PageRange:   formatRange(g.pages),
+			PageCount:   len(g.pages),
+			Paper:       g.sheet.Paper,
+			Color:       g.sheet.Color,
+			Sides:       g.sheet.Sides,
+			Copies:      g.sheet.Copies,
+			Photocopies: g.sheet.Photocopies,
+			Laminate:    g.sheet.Laminate,
 		}
 		if g.sheet.Paper == PaperPhotoA4 {
 			borderless := g.sheet.Borderless
@@ -235,15 +324,41 @@ func ComputeQuote(jobs []PrintJob, prices PriceTable, placedAt time.Time) Quote 
 		}
 	}
 
+	addSets := func(rate string, job PrintJob, sets int) {
+		if job.Sides == 1 {
+			add(rate+"-single", job.PageCount*sets)
+		} else {
+			add(rate+"-double", (job.PageCount/2)*sets)
+			add(rate+"-single", (job.PageCount%2)*sets)
+		}
+	}
+
 	for _, job := range jobs {
+		if job.Laminate {
+			rate := "laminate-a4"
+			if job.Paper == PaperA5 {
+				rate = "laminate-a5"
+			}
+			add(rate, (job.PageCount+job.Sides-1)/job.Sides*(job.Copies+job.Photocopies))
+		}
+		if IsIDPhoto(job.Paper) {
+			// Every picture starts its own dozen.
+			if job.Copies == 6 {
+				add(job.Paper+"-6", job.PageCount)
+			} else {
+				add(job.Paper+"-12", job.PageCount)
+				add(job.Paper+"-next", job.PageCount*(job.Copies/12-1))
+			}
+			continue
+		}
 		if IsPhoto(job.Paper) {
 			add(job.Paper, SheetCount(job))
-		} else if job.Sides == 1 {
-			add(fmt.Sprintf("%s-%s-single", job.Paper, job.Color), SheetCount(job))
-		} else {
-			add(fmt.Sprintf("%s-%s-double", job.Paper, job.Color), (job.PageCount/2)*job.Copies)
-			add(fmt.Sprintf("%s-%s-single", job.Paper, job.Color), (job.PageCount%2)*job.Copies)
+			continue
 		}
+		rate := job.Paper + "-" + job.Color
+		addSets(rate, job, job.Copies)
+		// Photocopies have a flat rate and do not count towards the print promotion.
+		addSets("copy-"+rate, job, job.Photocopies)
 	}
 
 	lines := make([]QuoteLine, 0, len(sheets))

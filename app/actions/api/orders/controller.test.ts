@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, it } from 'remix/test'
 import { adminSessionCookie } from '../../../data/admin-session.ts'
 import { router } from '../../../router.ts'
 import { routes } from '../../../routes.ts'
-import { canChooseReceive, canSubmitSlip, describeReceive, nextStatus, type Order, type Receive } from '../../../shared/order.ts'
+import { canChooseReceive, canSubmitSlip, describeReceive, nextStatus, type Order, type Receive, workSteps } from '../../../shared/order.ts'
 import { DEFAULT_PRICES, quote } from '../../../shared/pricing.ts'
 import { toJobs, type PageSettings } from '../../../shared/sheets.ts'
 
@@ -95,6 +95,7 @@ function createFakeGoBackend() {
           quote: quote(mapped.flatMap((f) => f.jobs), DEFAULT_PRICES, now),
           events: [{ at: now.toISOString(), type: 'ordered' }],
           printed: [],
+          receipt: null,
         }
         orders.unshift(order)
         return json({ token: order.token })
@@ -320,6 +321,18 @@ describe('customer order API', () => {
     for (let bad of ['[true]', '["yes",true]', 'nope']) assert.equal((await create(bad)).status, 400)
   })
 
+  it('keeps photocopies apart from printed sets', async () => {
+    let form = orderForm([photo()], [[{ ...PAGE, color: 'bw', copies: 1, photocopies: 4 }]])
+    let { token } = (await (await send(routes.orderApi.create.href(), 'POST', form)).json()) as { token: string }
+    let { files, quote } = backend.getByToken(token)!
+    assert.equal(files[0].jobs[0].photocopies, 4)
+    assert.deepEqual(workSteps(files[0]).map(({ key, sheets }) => [key, sheets]), [['f1:0', 1], ['f1:0:copy', 4]])
+    assert.deepEqual(quote.lines.map(({ rate, amount }) => [rate, amount]), [
+      ['a4-bw-single', 5],
+      ['copy-a4-bw-single', 8],
+    ])
+  })
+
   it('rejects unusable input', async () => {
     let file = photo()
     let fake = new File(['<script>'], 'a.jpg', { type: 'image/jpeg' })
@@ -327,6 +340,10 @@ describe('customer order API', () => {
       orderForm([], []),
       orderForm([fake], [[PAGE]]),
       orderForm([file], [[{ ...PAGE, copies: 0 }]]),
+      orderForm([file], [[{ ...PAGE, paper: 'id-1', copies: 7 }]]),
+      orderForm([file], [[{ ...PAGE, laminate: 'yes' }]]),
+      orderForm([file], [[{ ...PAGE, photocopies: -1 }]]),
+      orderForm([file], [[{ ...PAGE, photocopies: 1.5 }]]),
       orderForm([file], [[{ ...PAGE, paper: 'toString' }]]),
       orderForm([file], 'nope'),
       orderForm([file], [[PAGE]], { name: ' ', phone: '0800000009' }),

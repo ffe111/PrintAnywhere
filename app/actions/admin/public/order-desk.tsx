@@ -5,12 +5,15 @@ import {
   describeJob,
   describeReceive,
   isPricePending,
-  jobKey,
+  needsDeliveryFee,
   nextStatus,
+  paysShopForDelivery,
   RECEIVE_LABELS,
+  workSteps,
   type Order,
+  type Receive,
 } from '../../../shared/order.ts'
-import { formatBaht, sheetCount } from '../../../shared/pricing.ts'
+import { describeAmount, formatBaht, unitOf } from '../../../shared/pricing.ts'
 import { ApiError, callApi } from '../../public/api.ts'
 import { NightMate } from '../../public/night-mate.tsx'
 import { RollingNumber } from '../../public/rolling-number.tsx'
@@ -35,6 +38,7 @@ import {
 } from './queue.ts'
 import {
   CustomerPanel,
+  DeliveryPanel,
   DiscountPanel,
   HandoverPanel,
   PrintPanel,
@@ -282,6 +286,18 @@ export const OrderDesk = clientEntry(
       return finish(order, href, { total }, message)
     }
 
+    function setDelivery(order: Order, fee: number) {
+      let href = routes.adminApi.setDelivery.href({ orderId: order.id })
+      return finish(order, href, { fee }, `แจ้งค่าส่ง ${formatBaht(fee)} บาทแล้ว รอลูกค้าจ่าย`)
+    }
+
+    function cancelReceipt(order: Order) {
+      return run(async () => {
+        let href = routes.adminApi.cancelReceipt.href({ orderId: order.id })
+        replace(await callApi<Order>(href, { method: 'POST' }))
+      })
+    }
+
     function review(order: Order, reason?: string) {
       let href = routes.adminApi.reviewSlip.href({ orderId: order.id })
       return reason === undefined
@@ -360,7 +376,7 @@ export const OrderDesk = clientEntry(
               {term ? (
                 STAGE_LABELS[stageOf(order)]
               ) : order.status === 'awaiting_payment' && !order.receive ? (
-                `${formatBaht(totalSheets(order))} แผ่น · ยังไม่จ่าย`
+                `${orderAmount(order)} · ยังไม่จ่าย`
               ) : (
                 <span class="receive-mark" data-method={order.receive?.method ?? 'none'}>
                   <ReceiveMark receive={order.receive} />
@@ -469,6 +485,20 @@ export const OrderDesk = clientEntry(
 
     function renderActions(order: Order) {
       let locked = busy || settling
+      if (talksDelivery(order)) {
+        return needsDeliveryFee(order) ? (
+          <button type="submit" form="delivery-form" class="action" disabled={locked}>
+            ใช้ค่าส่งนี้ <kbd>1</kbd>
+          </button>
+        ) : (
+          <>
+            <button type="submit" form="delivery-form" class="button" disabled={locked}>
+              แก้ค่าส่ง
+            </button>
+            {renderNextJob(order)}
+          </>
+        )
+      }
       if (order.status === 'awaiting_payment' && !order.discount) return renderNextJob(order)
       if (order.status === 'awaiting_payment') {
         let pending = isPricePending(order)
@@ -526,12 +556,13 @@ export const OrderDesk = clientEntry(
       }
       if (!nextStatus(order)) return renderNextJob(order)
 
-      let jobs = order.files.flatMap((file) => file.jobs.map((_, index) => jobKey(file.id, index)))
-      let left = jobs.filter((job) => !order.printed.includes(job)).length
+      let steps = order.files.flatMap(workSteps)
+      let left = steps.filter(({ key }) => !order.printed.includes(key)).length
+      let printOnly = steps.every(({ kind }) => kind === 'print')
       let rider = order.receive ? RECEIVE_LABELS[order.receive.method] : ''
       let [label, message] =
         order.status === 'printing'
-          ? ['ปริ้นครบแล้ว', 'ปริ้นเสร็จ รอส่งมอบ']
+          ? [printOnly ? 'ปริ้นครบแล้ว' : 'ทำครบทุกขั้นแล้ว', 'ปริ้นเสร็จ รอส่งมอบ']
           : order.status === 'delivering'
             ? ['ส่งถึงแล้ว', 'ส่งถึงลูกค้าแล้ว']
             : order.receive?.method === 'pickup'
@@ -560,7 +591,7 @@ export const OrderDesk = clientEntry(
       let stage = stageOf(order)
       let current = order.status === 'done' ? 3 : order.status === 'printing' ? 1 : nextStatus(order) || order.status === 'ready' ? 2 : 0
       let steps = ['สลิป', 'ปริ้น', 'ส่งมอบ']
-      if (order.discount) {
+      if (order.discount || paysShopForDelivery(order.receive)) {
         steps.unshift('ราคา')
         if (order.status !== 'awaiting_payment') current++
       }
@@ -608,7 +639,13 @@ export const OrderDesk = clientEntry(
                 </p>
               )}
             </div>
-            {order.status === 'awaiting_payment' && !order.discount ? (
+            {talksDelivery(order) ? (
+              <DeliveryPanel
+                order={order}
+                receive={order.receive as Extract<Receive, { booking: 'shop' }>}
+                onQuote={(fee) => void setDelivery(order, fee)}
+              />
+            ) : order.status === 'awaiting_payment' && !order.discount ? (
               <UnpaidPanel order={order} />
             ) : order.status === 'awaiting_payment' ? (
               <DiscountPanel
@@ -646,6 +683,7 @@ export const OrderDesk = clientEntry(
             )}
             onOpen={open}
             onHistory={() => history.showModal()}
+            onCancelReceipt={() => void cancelReceipt(order)}
           />
         </main>
       )
@@ -674,14 +712,19 @@ export const OrderDesk = clientEntry(
                     <ul>
                       {stage === 'print' ? (
                         order.files.flatMap((file) => [
-                          ...file.jobs.map((job, index) => (
+                          ...workSteps(file).map(({ key, kind, job, sheets }) => (
                             <li
-                              key={jobKey(file.id, index)}
-                              data-printed={
-                                order.printed.includes(jobKey(file.id, index)) ? 'true' : undefined
-                              }
+                              key={key}
+                              data-printed={order.printed.includes(key) ? 'true' : undefined}
                             >
-                              <b>{formatBaht(sheetCount(job))} แผ่น</b> {describeJob(job)}
+                              <b>
+                                {formatBaht(sheets)} {unitOf(job.paper)}
+                              </b>{' '}
+                              {kind === 'copy'
+                                ? 'ถ่ายจากแผ่นที่ปริ้น'
+                                : kind === 'laminate'
+                                  ? 'เคลือบ'
+                                  : describeJob({ ...job, photocopies: 0, laminate: false })}
                             </li>
                           )),
                           file.staple && <li key={`${file.id}-staple`}>เย็บมุมทีละชุด</li>,
@@ -692,11 +735,16 @@ export const OrderDesk = clientEntry(
                         </li>
                       ) : stage === 'discount' ? (
                         <li>
-                          ราคาปกติ <b>{formatBaht(order.quote.total)} บาท</b>
+                          {talksDelivery(order) && order.receive ? 'รอค่าส่ง ' : 'ราคาปกติ '}
+                          <b>
+                            {talksDelivery(order) && order.receive
+                              ? RECEIVE_LABELS[order.receive.method]
+                              : `${formatBaht(order.quote.total)} บาท`}
+                          </b>
                         </li>
                       ) : stage === 'unpaid' ? (
                         <li>
-                          <b>{formatBaht(totalSheets(order))} แผ่น</b>{' '}
+                          <b>{orderAmount(order)}</b>{' '}
                           {order.receive && describeReceive(order.receive)}
                         </li>
                       ) : (
@@ -704,7 +752,7 @@ export const OrderDesk = clientEntry(
                       )}
                     </ul>
                     <button type="button" class="button primary" mix={on('click', () => open(order.id))}>
-                      {stage === 'slip' ? 'ตรวจสลิป' : stage === 'discount' ? 'ตอบราคา' : stage === 'print' ? 'เปิดใบงาน' : stage === 'unpaid' ? 'ดูออเดอร์' : order.status === 'delivering' ? 'ดูการส่ง' : 'ส่งมอบ'}
+                      {stage === 'slip' ? 'ตรวจสลิป' : stage === 'discount' ? (talksDelivery(order) ? 'ใส่ค่าส่ง' : 'ตอบราคา') : stage === 'print' ? 'เปิดใบงาน' : stage === 'unpaid' ? 'ดูออเดอร์' : order.status === 'delivering' ? 'ดูการส่ง' : 'ส่งมอบ'}
                     </button>
                   </article>
                 ))}
@@ -803,9 +851,9 @@ export const OrderDesk = clientEntry(
                 </span>
                 <p>
                   <b>
-                    {shortId(knock)} {knock.status === 'slip_review' ? 'แนบสลิปแล้ว' : isPricePending(knock) ? 'ขอส่วนลด' : 'ออเดอร์ใหม่ รอจ่าย'}
+                    {shortId(knock)} {describeNews(knock)}
                   </b>
-                  {knock.customer.name} · {formatBaht(knock.quote.total)} บาท · {formatBaht(totalSheets(knock))} แผ่น
+                  {knock.customer.name} · {formatBaht(knock.quote.total)} บาท · {orderAmount(knock)}
                 </p>
                 <button
                   type="button"
@@ -842,6 +890,21 @@ function markMatch(number: string, term: string) {
   )
 }
 
+function describeNews(order: Order): string {
+  if (order.status === 'slip_review') return 'แนบสลิปแล้ว'
+  if (order.discount === 'requested') return 'ขอส่วนลด'
+  return needsDeliveryFee(order) ? 'ขอทราบค่าส่ง' : 'ออเดอร์ใหม่ รอจ่าย'
+}
+
+/** ตอบเรื่องส่วนลดก่อน แล้วจึงใส่ค่าส่ง */
+function talksDelivery(order: Order): boolean {
+  return (
+    order.status === 'awaiting_payment' &&
+    order.discount !== 'requested' &&
+    paysShopForDelivery(order.receive)
+  )
+}
+
 function waitText(order: Order, now: number): string {
   if (order.status === 'delivering') return 'กำลังส่ง'
   if (order.status === 'slip_rejected') return 'รอสลิปใหม่'
@@ -850,6 +913,6 @@ function waitText(order: Order, now: number): string {
   return `${waitedMinutes(order, now)} นาที`
 }
 
-function totalSheets(order: Order): number {
-  return order.files.flatMap((file) => file.jobs).reduce((sum, job) => sum + sheetCount(job), 0)
+function orderAmount(order: Order): string {
+  return describeAmount(order.files.flatMap((file) => file.jobs))
 }

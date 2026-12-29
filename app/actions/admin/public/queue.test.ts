@@ -23,6 +23,7 @@ function order(
     files: [],
     quote: { lines: [], minimumTopUp: 0, total: 0 },
     printed: [],
+    receipt: null,
     events: events.map(([type, ago]) => ({ type, at: new Date(NOW - ago * 60_000).toISOString() })),
   }
 }
@@ -45,6 +46,16 @@ describe('admin queue', () => {
     let paid = order('paid', 'printing', [['slip_approved', 1]])
     assert.equal(nextToDo([asking, paid], NOW)?.id, 'paid')
     assert.equal(nextToDo([asking], NOW)?.id, 'ask')
+  })
+
+  it('asks the shop for a delivery fee until one is set', () => {
+    let receive: Receive = { method: 'grab', booking: 'shop', name: 'a', phone: '1', address: 'b', payVia: 'shop' }
+    let asking = order('fee', 'awaiting_payment', [['ordered', 30], ['receive_chosen', 4]], receive)
+    assert.equal(stageOf(asking), 'discount')
+    assert.equal(waitedMinutes(asking, NOW), 4)
+    assert.equal(nextToDo([asking], NOW)?.id, 'fee')
+    assert.equal(stageOf({ ...asking, quote: { ...asking.quote, delivery: 45 } }), 'unpaid')
+    assert.equal(stageOf({ ...asking, receive: { ...receive, payVia: 'rider' } }), 'unpaid')
   })
 
   it('announces unpaid orders once and never offers them as work', () => {

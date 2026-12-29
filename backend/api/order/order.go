@@ -33,12 +33,13 @@ import (
 )
 
 const (
-	MaxFiles   = 50
-	MaxFileMB  = 50
-	MaxOrderMB = 300
-	MaxSlipMB  = 10
-	MaxCopies  = 999
-	MB         = 1024 * 1024
+	MaxFiles        = 50
+	MaxFileMB       = 50
+	MaxOrderMB      = 300
+	MaxSlipMB       = 10
+	MaxCopies       = 999
+	MaxStapleSheets = 100
+	MB              = 1024 * 1024
 
 	DefaultPerPage = 50
 	MaxPerPage     = 1000
@@ -88,6 +89,8 @@ type Receive struct {
 	Phone     string `json:"phone,omitempty"`
 	Address   string `json:"address,omitempty"`
 	RiderNote string `json:"riderNote,omitempty"`
+	// PayVia says who gets the delivery fee, only when the shop calls the rider.
+	PayVia string `json:"payVia,omitempty"`
 }
 
 type PrintFile struct {
@@ -125,6 +128,8 @@ type Order struct {
 	Discount  *string       `json:"discount"`
 	Events    []OrderEvent  `json:"events"`
 	Printed   []string      `json:"printed"`
+	// Receipt is the one in force, if any. Cancelled ones only show up in Events.
+	Receipt *Receipt `json:"receipt"`
 }
 
 type CreateResult struct {
@@ -311,11 +316,16 @@ func (s *Service) Create(w http.ResponseWriter, r *http.Request) {
 	if settingsErr == nil {
 		for fi, pages := range settings {
 			v.Mustf(len(pages) > 0, "settings[%d] must not be empty", fi)
+			if fi < len(staple) && staple[fi] {
+				v.Mustf(pricing.StapleSheets(pages) <= MaxStapleSheets, "เย็บมุมได้ไม่เกิน %d แผ่นต่อชุด", MaxStapleSheets)
+			}
 			for pi, pg := range pages {
 				v.Mustf(pricing.IsValidPaper(pg.Paper), "settings[%d][%d].paper is invalid", fi, pi)
 				v.Mustf(pg.Color == pricing.ColorBW || pg.Color == pricing.ColorColor, "settings[%d][%d].color is invalid", fi, pi)
 				v.Mustf(pg.Sides == 1 || pg.Sides == 2, "settings[%d][%d].sides is invalid", fi, pi)
 				v.Mustf(pg.Copies >= 1 && pg.Copies <= MaxCopies, "settings[%d][%d].copies is invalid", fi, pi)
+				v.Mustf(!pricing.IsIDPhoto(pg.Paper) || pricing.IsValidIDPhotoCount(pg.Copies), "settings[%d][%d].copies must be 6 or full dozens", fi, pi)
+				v.Mustf(pg.Photocopies >= 0 && pg.Photocopies <= MaxCopies, "settings[%d][%d].photocopies is invalid", fi, pi)
 			}
 		}
 	}
@@ -530,14 +540,14 @@ func (s *Service) SubmitSlip(w http.ResponseWriter, r *http.Request) {
 	err = pgctx.RunInTx(ctx, func(txctx context.Context) error {
 		var status string
 		var quoteRaw []byte
-		var hasReceive bool
+		var receiveRaw []byte
 		err := pgctx.QueryRow(txctx, `
-			select id, status, quote, coalesce(receive <> 'null'::jsonb, false)
+			select id, status, quote, receive
 			from orders
 			where token = $1
 			for update`,
 			token,
-		).Scan(&orderID, &status, &quoteRaw, &hasReceive)
+		).Scan(&orderID, &status, &quoteRaw, &receiveRaw)
 		if errors.Is(err, sql.ErrNoRows) {
 			return codes.ErrNotFound
 		}
@@ -554,12 +564,19 @@ func (s *Service) SubmitSlip(w http.ResponseWriter, r *http.Request) {
 		if purged {
 			return errFilesPurged
 		}
-		if !hasReceive {
+		receive, err := parseReceive(receiveRaw)
+		if err != nil {
+			return err
+		}
+		if receive == nil {
 			return codes.New("CONFLICT", "เลือกวิธีรับเอกสารก่อนจ่ายเงิน")
 		}
 		var quote pricing.Quote
 		if err := json.Unmarshal(quoteRaw, &quote); err != nil {
 			return err
+		}
+		if receive.paysShopForDelivery() && quote.Delivery == 0 {
+			return codes.New("CONFLICT", "รอร้านแจ้งค่าส่งก่อน หรือเปลี่ยนเป็นจ่ายไรเดอร์ปลายทาง")
 		}
 		if seenTotalRaw != "" && seenTotal != quote.Total {
 			return codes.New("CONFLICT", "ร้านปรับราคาให้แล้ว ตรวจยอดใหม่ก่อนส่งสลิป")
@@ -619,6 +636,7 @@ func (p *ChooseReceiveParams) Valid() error {
 			v.Must(strings.TrimSpace(p.Receive.Name) != "", "กรอกชื่อผู้รับ")
 			v.Must(phoneOK, "กรอกเบอร์โทรผู้รับให้ครบ 9-10 หลัก")
 			v.Must(strings.TrimSpace(p.Receive.Address) != "", "กรอกที่อยู่สำหรับจัดส่ง")
+			v.Must(p.Receive.PayVia == "" || p.Receive.PayVia == PayRider || p.Receive.PayVia == PayShop, "เลือกว่าจะจ่ายค่าส่งอย่างไร")
 		}
 	default:
 		v.Must(false, "เลือกวิธีรับเอกสาร")
@@ -652,6 +670,10 @@ func ChooseReceive(ctx context.Context, p *ChooseReceiveParams) (*Order, error) 
 			Phone:     phone,
 			Address:   trim(p.Receive.Address),
 			RiderNote: trim(p.Receive.RiderNote),
+			PayVia:    PayRider,
+		}
+		if p.Receive.PayVia == PayShop {
+			receive.PayVia = PayShop
 		}
 	}
 
@@ -669,6 +691,9 @@ func ChooseReceive(ctx context.Context, p *ChooseReceiveParams) (*Order, error) 
 	if receive.Method != "pickup" {
 		if receive.Booking == "shop" {
 			label += " (ร้านเรียกให้)"
+			if receive.PayVia == PayShop {
+				label += " จ่ายค่าส่งรวมกับร้าน"
+			}
 		} else {
 			label += " (ลูกค้าเรียกเอง)"
 		}
@@ -678,26 +703,23 @@ func ChooseReceive(ctx context.Context, p *ChooseReceiveParams) (*Order, error) 
 	now := time.Now().UTC()
 	var orderID string
 	err = pgctx.RunInTx(ctx, func(txctx context.Context) error {
+		var status string
+		var previousRaw, quoteRaw []byte
 		err := pgctx.QueryRow(txctx, `
-			update orders
-			set receive = $1
-			where token = $2 and status in ($3, $4, $5, $6, $7)
-			returning id`,
-			receiveJSON, token,
-			StatusAwaitingPayment, StatusSlipReview, StatusSlipRejected, StatusPrinting, StatusReady,
-		).Scan(&orderID)
+			select id, status, receive, quote
+			from orders
+			where token = $1
+			for update`,
+			token,
+		).Scan(&orderID, &status, &previousRaw, &quoteRaw)
 		if errors.Is(err, sql.ErrNoRows) {
-			var exists bool
-			if checkErr := pgctx.QueryRow(txctx, `select exists(select 1 from orders where token = $1)`, token).Scan(&exists); checkErr != nil {
-				return checkErr
-			}
-			if !exists {
-				return codes.ErrNotFound
-			}
-			return codes.New("CONFLICT", "เปลี่ยนวิธีรับไม่ได้แล้ว ติดต่อร้านทาง LINE")
+			return codes.ErrNotFound
 		}
 		if err != nil {
 			return err
+		}
+		if status == StatusDelivering || status == StatusDone {
+			return codes.New("CONFLICT", "เปลี่ยนวิธีรับไม่ได้แล้ว ติดต่อร้านทาง LINE")
 		}
 		purged, err := hasPurgedFiles(txctx, orderID)
 		if err != nil {
@@ -705,6 +727,31 @@ func ChooseReceive(ctx context.Context, p *ChooseReceiveParams) (*Order, error) 
 		}
 		if purged {
 			return errFilesPurged
+		}
+
+		previous, err := parseReceive(previousRaw)
+		if err != nil {
+			return err
+		}
+		var quote pricing.Quote
+		if err := json.Unmarshal(quoteRaw, &quote); err != nil {
+			return err
+		}
+		if status == StatusAwaitingPayment {
+			// ค่าส่งที่ร้านแจ้งไว้ใช้ได้กับที่อยู่และไรเดอร์เดิมเท่านั้น
+			if quote.Delivery > 0 && !previous.sameDelivery(&receive) {
+				if err := saveDelivery(txctx, orderID, quoteRaw, 0); err != nil {
+					return err
+				}
+			}
+		} else if quote.Delivery > 0 {
+			return codes.New("CONFLICT", "จ่ายค่าส่งรวมกับร้านแล้ว ถ้าจะเปลี่ยนวิธีรับ ติดต่อร้านทาง LINE")
+		} else if receive.paysShopForDelivery() {
+			return codes.New("CONFLICT", "เลือกจ่ายค่าส่งรวมกับร้านได้ก่อนส่งสลิปเท่านั้น")
+		}
+
+		if _, err := pgctx.Exec(txctx, `update orders set receive = $1 where id = $2`, receiveJSON, orderID); err != nil {
+			return err
 		}
 		_, err = pgctx.Exec(txctx, `
 			insert into order_events (order_id, at, type, note)
@@ -1143,6 +1190,11 @@ func Undo(ctx context.Context, p *UndoParams) (*Order, error) {
 			if err := saveDiscount(txctx, id, quoteRaw, DiscountRequested, 0); err != nil {
 				return err
 			}
+		case "delivery_quoted":
+			previous = StatusAwaitingPayment
+			if err := saveDelivery(txctx, id, quoteRaw, 0); err != nil {
+				return err
+			}
 		case "slip_approved", "slip_rejected":
 			var hasSlip bool
 			if err := pgctx.QueryRow(txctx, `select exists(select 1 from order_slips where order_id = $1 and purged_at is null)`, id).Scan(&hasSlip); err != nil {
@@ -1203,8 +1255,8 @@ func (p *SetPrintedParams) Valid() error {
 	return v.Error()
 }
 
-// SetPrinted remembers which print jobs are done. A job key is "<fileId>:<jobIndex>",
-// the same as jobKey() in app/shared/order.ts.
+// SetPrinted remembers which steps are done. A key is "<fileId>:<jobIndex>" for printing
+// with ":copy" or ":laminate" added for the steps after it, the same as workSteps() in app/shared/order.ts.
 func SetPrinted(ctx context.Context, p *SetPrintedParams) (*Order, error) {
 	if err := p.Valid(); err != nil {
 		return nil, err
@@ -1223,8 +1275,11 @@ func SetPrinted(ctx context.Context, p *SetPrintedParams) (*Order, error) {
 	}
 	found := false
 	for _, f := range orders[0].Files {
-		for i := range f.Jobs {
-			found = found || p.Job == fmt.Sprintf("%s:%d", f.ID, i)
+		for i, job := range f.Jobs {
+			key := fmt.Sprintf("%s:%d", f.ID, i)
+			found = found || p.Job == key ||
+				(job.Photocopies > 0 && p.Job == key+":copy") ||
+				(job.Laminate && p.Job == key+":laminate")
 		}
 	}
 	if !found {
@@ -1436,6 +1491,36 @@ func loadOrdersByIDs(ctx context.Context, ids []string) ([]Order, error) {
 		}
 	}
 	if err := fileRows.Err(); err != nil {
+		return nil, err
+	}
+
+	receiptRows, err := pgctx.Query(ctx, `
+		select order_id, number, issued_at, buyer_name, buyer_address, with_delivery, tax_id, bank, receiver
+		from receipts
+		where order_id = any($1) and cancelled_at is null`,
+		pq.Array(ids),
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer receiptRows.Close()
+
+	for receiptRows.Next() {
+		var orderID string
+		var issuedAt time.Time
+		var rc Receipt
+		if err := receiptRows.Scan(
+			&orderID, &rc.Number, &issuedAt, &rc.BuyerName, &rc.BuyerAddress, &rc.WithDelivery,
+			&rc.TaxID, &rc.Bank, &rc.Receiver,
+		); err != nil {
+			return nil, err
+		}
+		rc.IssuedAt = issuedAt.UTC().Format(time.RFC3339Nano)
+		if o, ok := byID[orderID]; ok {
+			o.Receipt = &rc
+		}
+	}
+	if err := receiptRows.Err(); err != nil {
 		return nil, err
 	}
 

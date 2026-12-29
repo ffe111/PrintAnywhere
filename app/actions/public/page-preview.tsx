@@ -1,5 +1,6 @@
 import { ref, type Handle } from 'remix/component'
 
+import { isIdPhoto } from '../../shared/pricing.ts'
 import { effectiveSettings, type PageSettings } from '../../shared/sheets.ts'
 import type { PrintDocument } from './print-document.ts'
 
@@ -53,7 +54,7 @@ export function PagePreview(
         data-paper={paper}
         data-color={color}
         data-border={borderless === undefined ? undefined : borderless ? 'none' : 'white'}
-        data-landscape={landscape ? 'true' : undefined}
+        data-landscape={landscape && !isIdPhoto(paper) ? 'true' : undefined}
         data-state={state}
       >
         <canvas width={0} height={0} aria-hidden="true" mix={drawWhenVisible} />

@@ -1,6 +1,7 @@
 import { unsafeHTML, type Handle, type RemixNode } from 'remix/component'
 
-import { formatBaht, type PriceTable } from '../shared/pricing.ts'
+import { idPhotoSize, PAPER_LABELS } from '../shared/order.ts'
+import { formatBaht, ID_PHOTOS, photocopyRates, type PriceTable } from '../shared/pricing.ts'
 import { SHOP } from '../shared/shop.ts'
 import { Document } from './document.tsx'
 import { OrderDock } from './public/order-dock.tsx'
@@ -122,7 +123,8 @@ export function HomePage(handle: Handle<{ prices: PriceTable; now: Date }>) {
 /** ราคาที่ตัวคำนวณไม่ได้บอก โปรโมชัน A4 อยู่ใต้แถบลากแล้ว */
 function Rates(handle: Handle<{ prices: PriceTable }>) {
   return () => {
-    let { rates, nightMinimum } = handle.props.prices
+    let { prices } = handle.props
+    let { rates, nightMinimum } = prices
     let printing = (paper: 'a4' | 'a5') => [
       rates[`${paper}-bw-single`],
       rates[`${paper}-bw-double`],
@@ -146,9 +148,10 @@ function Rates(handle: Handle<{ prices: PriceTable }>) {
           <details name="rates" open>
             <summary>ถ่ายเอกสาร</summary>
             <SheetRates>
-              <PriceRow label="ถ่าย A4" prices={[2, 3, 5, 7]} />
+              <PriceRow label="ถ่าย A4" prices={photocopyRates('a4', prices)} />
+              <PriceRow label="ถ่าย A5" prices={photocopyRates('a5', prices)} />
             </SheetRates>
-            <small>รับถ่ายเอกสารที่ร้านเท่านั้น</small>
+            <small>มีแค่ไฟล์ก็สั่งได้ ร้านปริ้นต้นฉบับ 1 แผ่นแล้วถ่ายที่เหลือให้</small>
           </details>
           <details name="rates">
             <summary>ปริ้นเอกสาร</summary>
@@ -169,9 +172,13 @@ function Rates(handle: Handle<{ prices: PriceTable }>) {
                 </tr>
               </thead>
               <tbody>
-                <PriceRow label="1 นิ้ว" prices={[70, 90, 60]} />
-                <PriceRow label="1.5 นิ้ว" prices={[90, 110, 80]} />
-                <PriceRow label="2 นิ้ว" prices={[110, 130, 90]} />
+                {ID_PHOTOS.map((id) => (
+                  <PriceRow
+                    key={id}
+                    label={`${PAPER_LABELS[id].replace('รูปติดบัตร ', '')} (${idPhotoSize(id)})`}
+                    prices={[rates[`${id}-6`], rates[`${id}-12`], rates[`${id}-next`]]}
+                  />
+                ))}
               </tbody>
             </table>
           </details>
@@ -181,9 +188,9 @@ function Rates(handle: Handle<{ prices: PriceTable }>) {
               <tbody>
                 <PriceRow label="รูป 4R (4x6 นิ้ว) 180 แกรม" prices={[rates['photo-4r']]} unit="บาท" />
                 <PriceRow label="รูป A4 180 แกรม" prices={[rates['photo-a4']]} unit="บาท" />
-                <PriceRow label="เคลือบ A4" prices={[20]} unit="บาท" />
-                <PriceRow label="เคลือบ A5" prices={[15]} unit="บาท" />
-                <PriceRow label="เคลือบบัตร" prices={[10]} unit="บาท" />
+                <PriceRow label="เคลือบ A4" prices={[rates['laminate-a4']]} unit="บาท" />
+                <PriceRow label="เคลือบ A5" prices={[rates['laminate-a5']]} unit="บาท" />
+                <PriceRow label="เคลือบบัตร (ที่ร้าน)" prices={[rates['laminate-card']]} unit="บาท" />
               </tbody>
             </table>
           </details>

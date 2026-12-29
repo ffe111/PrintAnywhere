@@ -6,8 +6,11 @@ import {
   canSubmitSlip,
   describeJob,
   isOrderExpired,
+  isPaid,
   isPricePending,
+  needsDeliveryFee,
   needsReceive,
+  paysShopForDelivery,
   MAX_SLIP_MB,
   RECEIVE_LABELS,
   type Order,
@@ -15,7 +18,7 @@ import {
   type Receive,
   type RiderApp,
 } from '../../../shared/order.ts'
-import { formatBaht, sheetCount } from '../../../shared/pricing.ts'
+import { describeAmount, formatBaht } from '../../../shared/pricing.ts'
 import { SHOP } from '../../../shared/shop.ts'
 import { callApi, uploadForm } from '../../public/api.ts'
 import { AskDiscount } from '../../public/ask-discount.tsx'
@@ -30,6 +33,7 @@ import { alertCustomer, isNewsForCustomer } from './alerts.ts'
 import { KeepLink } from './keep-link.tsx'
 import { LineChat } from './line-chat.tsx'
 import { OrderAlert } from './order-alert.tsx'
+import { ReceiptCard } from './receipt-card.tsx'
 import { SampleQr } from './sample-qr.tsx'
 import { ShopLocation } from './shop-location.tsx'
 
@@ -59,6 +63,8 @@ export const OrderTracker = clientEntry(
       nightMinimum: number
       now: string
       payment: { name: string } | null
+      /** เว็บตัวอย่างไม่มีเซิร์ฟเวอร์สร้าง PDF */
+      receipts: boolean
     }>,
   ) {
     let order = handle.props.initialOrder
@@ -69,6 +75,8 @@ export const OrderTracker = clientEntry(
     let slipError = ''
     let method: Receive['method'] | null = order.receive?.method ?? null
     let booking: 'customer' | 'shop' | null = bookingOf(order.receive)
+    /** ค่าส่งจ่ายใคร เมื่อร้านเป็นคนเรียกไรเดอร์ */
+    let payVia: 'rider' | 'shop' = paysShopForDelivery(order.receive) ? 'shop' : 'rider'
     let changingReceive = false
     let receiveError = ''
     let discountError = ''
@@ -144,7 +152,13 @@ export const OrderTracker = clientEntry(
       handle.update()
     }
 
-    async function submitReceive(form: HTMLFormElement) {
+    /** ไม่รอค่าส่งจากร้านแล้ว */
+    function payRiderInstead() {
+      payVia = 'rider'
+      return saveReceive({ ...order.receive, payVia })
+    }
+
+    async function saveReceive(body: unknown) {
       if (busy) return
       busy = true
       receiveError = ''
@@ -152,7 +166,7 @@ export const OrderTracker = clientEntry(
       try {
         order = await callApi<Order>(routes.orderApi.receive.href(params), {
           method: 'PUT',
-          body: Object.fromEntries(new FormData(form)),
+          body,
         })
         changingReceive = false
         // ขั้นถัดไปอยู่บนสุดของหน้า
@@ -183,29 +197,51 @@ export const OrderTracker = clientEntry(
       handle.update()
     }
 
-    function renderDiscount() {
+    /** คุยส่วนลด ค่าส่ง หรือทั้งสองเรื่องในไลน์ก่อนจ่าย */
+    function renderPriceTalk() {
+      let askedDiscount = order.discount === 'requested'
+      let needsFee = needsDeliveryFee(order)
       return (
         <section class="card payment" aria-labelledby="discount-title">
-          <h2 id="discount-title">คุยราคาแล้วค่อยจ่าย</h2>
+          <h2 id="discount-title">{askedDiscount ? 'คุยราคาแล้วค่อยจ่าย' : 'คุยค่าส่งแล้วค่อยจ่าย'}</h2>
           <div class="payment-body">
             <div class="payment-qr">
               <div class="deal-art" aria-hidden="true">
                 <NightMate mood="awake" />
-                <span class="percent">%</span>
+                <span class="percent">{askedDiscount ? '%' : 'ส่ง'}</span>
               </div>
               <strong>{formatBaht(order.quote.total)} บาท</strong>
-              <span>ราคาปกติ ยังไม่รวมค่าส่ง</span>
+              <span>{askedDiscount ? 'ราคาปกติ' : 'ค่างาน'} ยังไม่รวมค่าส่ง</span>
             </div>
             <LineChat order={order} />
           </div>
-          <button
-            type="button"
-            class="skip-waiting"
-            disabled={busy}
-            mix={on('click', () => void setAskDiscount(false))}
-          >
-            ไม่รอแล้ว จ่าย {formatBaht(order.quote.total)} บาทเลย
-          </button>
+          {askedDiscount && (
+            <button
+              type="button"
+              class="skip-waiting"
+              disabled={busy}
+              mix={on('click', () => void setAskDiscount(false))}
+            >
+              {needsFee
+                ? 'ไม่ขอส่วนลดแล้ว รอค่าส่งอย่างเดียว'
+                : `ไม่รอแล้ว จ่าย ${formatBaht(order.quote.total)} บาทเลย`}
+            </button>
+          )}
+          {needsFee && (
+            <button
+              type="button"
+              class="skip-waiting"
+              disabled={busy}
+              mix={on('click', () => void payRiderInstead())}
+            >
+              ไม่รอค่าส่ง เปลี่ยนเป็นจ่ายไรเดอร์ปลายทาง
+            </button>
+          )}
+          {receiveError && (
+            <p class="form-error" role="alert">
+              {receiveError}
+            </p>
+          )}
         </section>
       )
     }
@@ -226,7 +262,11 @@ export const OrderTracker = clientEntry(
                 <SampleQr />
               )}
               <strong>{formatBaht(order.quote.total)} บาท</strong>
-              <span>ค่าปริ้น ยังไม่รวมค่าส่ง</span>
+              <span>
+                {order.quote.delivery
+                  ? `รวมค่าส่ง ${formatBaht(order.quote.delivery)} บาทแล้ว`
+                  : 'ค่างาน ยังไม่รวมค่าส่ง'}
+              </span>
               {payment && (
                 <>
                   {payment.name && (
@@ -306,6 +346,8 @@ export const OrderTracker = clientEntry(
 
     function renderReceive() {
       let { receive } = order
+      let unpaid = order.status === 'awaiting_payment'
+      let deliveryPaid = !unpaid && !!order.quote.delivery
       if (receive && !changingReceive) {
         return (
           <section class="card" aria-labelledby="receive-title">
@@ -325,17 +367,23 @@ export const OrderTracker = clientEntry(
                 <p class="address">{receive.address}</p>
                 {receive.riderNote && <p class="address">บอกไรเดอร์: {receive.riderNote}</p>}
                 <p class="muted">
-                  ร้านจะเรียก {RECEIVE_LABELS[receive.method]} ให้เมื่อปริ้นเสร็จ ค่าส่งแยกต่างหาก
+                  ร้านจะเรียก {RECEIVE_LABELS[receive.method]} ให้เมื่องานเสร็จ{' '}
+                  {!paysShopForDelivery(receive)
+                    ? 'ค่าส่งจ่ายไรเดอร์ตอนรับของ'
+                    : order.quote.delivery
+                      ? `ค่าส่ง ${formatBaht(order.quote.delivery)} บาทรวมในยอดที่จ่ายร้านแล้ว`
+                      : 'รอร้านแจ้งค่าส่ง'}
                 </p>
               </>
             )}
-            {canChooseReceive(order.status) && (
+            {canChooseReceive(order.status) && !deliveryPaid && (
               <button
                 type="button"
                 class="button"
                 mix={on('click', () => {
                   method = receive.method
                   booking = bookingOf(receive)
+                  payVia = paysShopForDelivery(receive) ? 'shop' : 'rider'
                   changingReceive = true
                   handle.update()
                 })}
@@ -357,7 +405,7 @@ export const OrderTracker = clientEntry(
           <form
             mix={on('submit', (event) => {
               event.preventDefault()
-              void submitReceive(event.currentTarget)
+              void saveReceive(Object.fromEntries(new FormData(event.currentTarget)))
             })}
           >
             <fieldset>
@@ -464,6 +512,32 @@ export const OrderTracker = clientEntry(
                 </label>
               </div>
             )}
+            {rider && booking === 'shop' && unpaid && (
+              <fieldset class="booking">
+                <legend>จ่ายค่าส่งอย่างไร</legend>
+                {(['rider', 'shop'] as const).map((id) => (
+                  <label key={id} class="method">
+                    <input
+                      type="radio"
+                      name="payVia"
+                      value={id}
+                      required
+                      checked={payVia === id}
+                      mix={on('change', () => {
+                        payVia = id
+                        handle.update()
+                      })}
+                    />
+                    <span>
+                      <b>{id === 'rider' ? 'จ่ายไรเดอร์ปลายทาง' : 'จ่ายรวมกับร้าน'}</b>
+                      {id === 'rider'
+                        ? 'จ่ายค่างานตอนนี้ ค่าส่งจ่ายตอนรับของ'
+                        : 'ทักไลน์ให้ร้านเช็กค่าส่งก่อน แล้วจ่ายทีเดียว'}
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
             {receiveError && (
               <p class="form-error" role="alert">
                 {receiveError}
@@ -486,8 +560,10 @@ export const OrderTracker = clientEntry(
               <button type="submit" class="button primary" disabled={busy || !method || (rider !== null && !booking)}>
                 {!needsReceive(order)
                   ? 'ยืนยันวิธีรับ'
-                  : isPricePending(order)
+                  : order.discount === 'requested'
                     ? 'ต่อไป คุยราคา'
+                    : rider && booking === 'shop' && payVia === 'shop'
+                      ? 'ต่อไป คุยค่าส่ง'
                     : 'ต่อไป จ่ายเงิน'}
               </button>
             </div>
@@ -554,9 +630,18 @@ export const OrderTracker = clientEntry(
                 <>
                   {!needsReceive(order) &&
                     (isPricePending(order)
-                      ? renderDiscount()
+                      ? renderPriceTalk()
                       : canSubmitSlip(order.status) && renderPayment())}
                   {isWaiting(order) && <OrderAlert />}
+                  {handle.props.receipts && isPaid(order) && (
+                    <ReceiptCard
+                      order={order}
+                      onIssued={(updated) => {
+                        order = updated
+                        handle.update()
+                      }}
+                    />
+                  )}
                   {renderReceive()}
                   <KeepLink orderId={order.id} />
                 </>
@@ -572,7 +657,7 @@ export const OrderTracker = clientEntry(
                       <b>{file.name}</b>
                       {file.jobs.map((job) => (
                         <small key={job.pageRange}>
-                          หน้า {job.pageRange} · {describeJob(job)} · {sheetCount(job)} แผ่น
+                          หน้า {job.pageRange} · {describeJob(job)} · {describeAmount([job])}
                         </small>
                       ))}
                       {file.staple && <small>เย็บมุมทีละชุด</small>}
@@ -604,6 +689,7 @@ function nightMate(order: Order): [mood: Mood, says: string] {
       if (isOrderExpired(order)) return ['asleep', 'ไฟล์หมดอายุแล้ว สั่งใหม่ได้เลย']
       if (!order.receive) return ['awake', 'จะมารับเอง หรือให้ไปส่งดี']
       if (order.discount === 'requested') return ['awake', 'ทักมาคุยราคากันได้เลย']
+      if (needsDeliveryFee(order)) return ['awake', 'ทักมาเลย เดี๋ยวเช็กค่าส่งให้']
       if (order.discount === 'agreed') return ['happy', 'ลดให้แล้ว โอนมาได้เลย']
       return ['awake', 'โอนแล้วแนบสลิปมาได้เลย พี่รออยู่']
     case 'slip_review':
@@ -651,14 +737,17 @@ function headline(order: Order): [title: string, detail?: string] {
       if (order.discount === 'requested') {
         return ['รอร้านตอบเรื่องราคา', `ราคาปกติ ${total} บาท ยังไม่ต้องจ่าย`]
       }
-      if (order.discount === 'agreed') {
-        return [`ร้านลดให้แล้ว เหลือ ${total} บาท`, 'ร้านเริ่มงานหลังได้รับสลิป']
+      if (needsDeliveryFee(order)) {
+        return ['รอร้านแจ้งค่าส่ง', 'ทักไลน์ร้านด้านล่าง ยังไม่ต้องจ่าย']
       }
+      let { delivery } = order.quote
+      let starts = `${delivery ? `รวมค่าส่ง ${formatBaht(delivery)} บาทแล้ว ` : ''}ร้านเริ่มงานหลังได้รับสลิป`
+      if (order.discount === 'agreed') return [`ร้านลดให้แล้ว เหลือ ${total} บาท`, starts]
       return [
-        `จ่ายค่าปริ้น ${total} บาท`,
+        delivery ? `จ่าย ${total} บาท` : `จ่ายค่างาน ${total} บาท`,
         order.discount === 'declined'
           ? 'งานนี้ร้านลดราคาให้ไม่ได้ ถ้าโอเคกับราคาปกติ จ่ายได้เลย'
-          : 'ร้านเริ่มงานหลังได้รับสลิป',
+          : starts,
       ]
     }
     case 'slip_review':

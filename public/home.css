@@ -459,6 +459,20 @@
   flex-basis: 100%;
 }
 
+.original {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.original input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--ink);
+}
+
 .choices legend {
   float: left;
   width: 100%;

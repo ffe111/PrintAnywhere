@@ -1,13 +1,13 @@
 import { on, type Handle } from 'remix/component'
 
-import type { Order } from '../../../shared/order.ts'
+import { needsDeliveryFee, RECEIVE_LABELS, type Order } from '../../../shared/order.ts'
 import { formatBaht } from '../../../shared/pricing.ts'
 import { lineMessageUrl, SHOP } from '../../../shared/shop.ts'
 import { CopyButton } from '../../public/copy-button.tsx'
 import { copyText } from '../../public/copy-text.ts'
 
 /**
- * ส่งลูกค้าไปคุยราคาใน LINE พร้อมข้อความที่มีเลขออเดอร์
+ * ส่งลูกค้าไปคุยราคาหรือค่าส่งใน LINE พร้อมข้อความที่มีเลขออเดอร์
  * ลิงก์ที่เติมข้อความให้ใช้ได้เฉพาะมือถือ บนคอมจึงเปิดหน้าแชทของร้านและคัดลอกข้อความให้แทน
  */
 export function LineChat(handle: Handle<{ order: Order }>) {
@@ -21,9 +21,11 @@ export function LineChat(handle: Handle<{ order: Order }>) {
   })
 
   return () => {
-    let { id, quote } = handle.props.order
+    let { order } = handle.props
+    let { id, quote } = order
     let total = `(${formatBaht(quote.total)} บาท)`
-    let message = `ขอส่วนลดออเดอร์ ${id} ${total}`
+    let topic = describeTopic(order)
+    let message = `${topic} ออเดอร์ ${id} ${total}`
     return (
       <div class="line-chat">
         <div class="line-message">
@@ -32,7 +34,7 @@ export function LineChat(handle: Handle<{ order: Order }>) {
             ตกลงกันแล้ว ยอดใหม่ขึ้นที่หน้านี้เอง
           </p>
           <blockquote>
-            ขอส่วนลดออเดอร์ <span>{id}</span> <span>{total}</span>
+            {topic} ออเดอร์ <span>{id}</span> <span>{total}</span>
           </blockquote>
           <CopyButton text={message} label="ข้อความ" />
         </div>
@@ -60,4 +62,13 @@ export function LineChat(handle: Handle<{ order: Order }>) {
       </div>
     )
   }
+}
+
+function describeTopic(order: Order): string {
+  let delivery =
+    needsDeliveryFee(order) && order.receive
+      ? `ค่าส่ง ${RECEIVE_LABELS[order.receive.method]}`
+      : ''
+  if (order.discount !== 'requested') return `ขอทราบ${delivery}`
+  return delivery ? `ขอส่วนลดและ${delivery}` : 'ขอส่วนลด'
 }

@@ -1,6 +1,6 @@
 // แจ้งลูกค้าเมื่อสถานะออเดอร์เปลี่ยน ทำงานเฉพาะตอนที่หน้าออเดอร์ยังเปิดอยู่
 
-import type { Order } from '../../../shared/order.ts'
+import { needsDeliveryFee, type Order } from '../../../shared/order.ts'
 import { isSoundOn, playChime, toggleSound } from '../../public/sound.ts'
 
 export type AlertMode = 'off' | 'notification' | 'sound'
@@ -29,6 +29,7 @@ export function isNewsForCustomer(before: Order, after: Order): boolean {
   if (before.discount === 'requested' && (after.discount === 'agreed' || after.discount === 'declined')) {
     return true
   }
+  if (needsDeliveryFee(before) && after.quote.delivery) return true
   return (
     before.status !== after.status && ['slip_rejected', 'ready', 'delivering'].includes(after.status)
   )

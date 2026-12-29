@@ -54,6 +54,7 @@ func Mount(mux *httpmux.Mux, am *arpc.Manager, deps Dependencies) {
 	mux.Handle("POST /order.requestDiscount", am.Handler(apiorder.RequestDiscount))
 	mux.HandleFunc("POST /order.submitSlip", orderSvc.SubmitSlip)
 	mux.Handle("POST /order.chooseReceive", am.Handler(apiorder.ChooseReceive))
+	mux.Handle("POST /order.issueReceipt", am.Handler(apiorder.IssueReceipt))
 
 	admin := mux.Group("/", requireAdmin)
 	admin.Handle("POST /auth.logout", am.Handler(apiauth.Logout))
@@ -61,6 +62,10 @@ func Mount(mux *httpmux.Mux, am *arpc.Manager, deps Dependencies) {
 	admin.Handle("POST /order.list", am.Handler(apiorder.List))
 	admin.Handle("POST /order.get", am.Handler(apiorder.Get))
 	admin.Handle("POST /order.setDiscount", am.Handler(apiorder.SetDiscount))
+	admin.Handle("POST /order.setDelivery", am.Handler(apiorder.SetDelivery))
+	admin.Handle("POST /order.cancelReceipt", am.Handler(apiorder.CancelReceipt))
+	admin.Handle("POST /receipt.getSettings", am.Handler(apiorder.GetReceiptSettings))
+	admin.Handle("POST /receipt.saveSettings", am.Handler(apiorder.SaveReceiptSettings))
 	admin.Handle("POST /order.reviewSlip", am.Handler(apiorder.ReviewSlip))
 	admin.Handle("POST /order.advance", am.Handler(apiorder.Advance))
 	admin.Handle("POST /order.undo", am.Handler(apiorder.Undo))

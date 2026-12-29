@@ -4,7 +4,7 @@ import { routes } from '../../../routes.ts'
 import { SoundToggle } from '../../public/sound-toggle.tsx'
 
 export function AdminHeader(
-  handle: Handle<{ current: 'orders' | 'prices'; dark: boolean; children?: RemixNode }>,
+  handle: Handle<{ current: 'orders' | 'prices' | 'receipt'; dark: boolean; children?: RemixNode }>,
 ) {
   return () => {
     let { current, dark, children } = handle.props
@@ -23,6 +23,12 @@ export function AdminHeader(
             aria-current={current === 'prices' ? 'page' : undefined}
           >
             ราคา
+          </a>
+          <a
+            href={routes.admin.receipt.href()}
+            aria-current={current === 'receipt' ? 'page' : undefined}
+          >
+            ใบเสร็จ
           </a>
         </nav>
         {children}
