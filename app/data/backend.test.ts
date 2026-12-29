@@ -36,6 +36,7 @@ const SAMPLE_ORDER: Order = {
     { at: '2026-12-25T05:01:00.000Z', type: 'slip_uploaded' },
   ],
   printed: [],
+  receipt: null,
 }
 
 async function sessionCookie(token: string) {

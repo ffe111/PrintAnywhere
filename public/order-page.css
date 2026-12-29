@@ -311,6 +311,60 @@
   gap: 6px;
 }
 
+.receipt-card :is(.form-error, .form-buttons) {
+  width: 100%;
+}
+
+.receipt-review {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 16px;
+  overflow-wrap: anywhere;
+}
+
+.receipt-review dt {
+  font-weight: 600;
+}
+
+.receipt-items {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.receipt-items :is(th, td) {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  text-align: left;
+}
+
+.receipt-items td {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.receipt-items small {
+  color: var(--muted);
+}
+
+.receipt-items tfoot :is(th, td) {
+  border: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.address-fields .with-delivery {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.with-delivery input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--ink);
+}
+
 .muted,
 .order-alert p,
 .keep-link p {

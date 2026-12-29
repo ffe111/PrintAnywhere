@@ -141,19 +141,70 @@ html:has(dialog[open]) {
 
 .upload header {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  align-items: center;
+  gap: 4px;
+  border: 3px solid transparent;
+  border-radius: 12px;
+}
+
+/* หลายไฟล์: ทั้งแถบกดเลือกได้ */
+.upload header:has(.pick-file) {
+  margin-bottom: 4px;
+  border-color: #d9d0b6;
+  background: #fff;
+}
+
+/* ไฟล์ที่แผงตั้งค่ามีผลอยู่ */
+.upload header[data-active]:has(.pick-file) {
+  border-color: var(--ink);
+  background: var(--yellow);
 }
 
 .upload h3 {
+  flex: 1;
+  min-width: 0;
+}
+
+.upload h3 small {
+  flex: none;
+  color: var(--muted);
+  font: 400 15px Prompt, sans-serif;
+}
+
+.upload [data-active] small {
+  color: var(--ink);
+}
+
+.upload header .pick-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  margin: 0;
+  padding: 6px 10px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.upload header .pick-file:hover {
+  background: rgb(23 24 26 / 0.07);
+}
+
+.file-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.upload header > span {
-  flex: none;
-  color: var(--muted);
+/* จอใหญ่เห็นแผงตั้งค่าอยู่แล้ว */
+.upload header .file-settings {
+  display: none;
+}
+
+.upload [data-active] .remove-file {
+  color: #8f1a20;
 }
 
 .upload header button,
@@ -183,6 +234,12 @@ html:has(dialog[open]) {
   cursor: pointer;
 }
 
+.staple-limit {
+  margin: 4px 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
 .staple input {
   width: 20px;
   height: 20px;
@@ -204,9 +261,64 @@ html:has(dialog[open]) {
 }
 
 .pages li {
-  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 6px;
   content-visibility: auto;
-  contain-intrinsic-size: auto 250px;
+  contain-intrinsic-size: auto 300px;
+}
+
+.page-card {
+  position: relative;
+}
+
+.add-photocopy {
+  min-height: 40px;
+  border: 2px dashed #a79f87;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.add-photocopy:hover {
+  border-color: var(--ink);
+  background: var(--yellow-soft);
+}
+
+.pages .stepper {
+  height: 40px;
+  border-width: 2px;
+  border-radius: 10px;
+}
+
+.pages .stepper button {
+  flex: none;
+  width: 40px;
+  font-size: 20px;
+}
+
+.pages .stepper input[type='number'] {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  font-size: 18px;
+}
+
+/* วิธีทำงานเดิมที่ถูกกว่า */
+.saving {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: var(--edge);
+  border-radius: 12px;
+  background: var(--yellow-soft);
+}
+
+.saving b {
+  display: block;
 }
 
 .page {
@@ -250,6 +362,11 @@ html:has(dialog[open]) {
   font-size: 14px;
 }
 
+.page-label .copy-sum {
+  display: block;
+  font-size: 13px;
+}
+
 .zoom {
   position: absolute;
   right: 5px;
@@ -286,12 +403,28 @@ html:has(dialog[open]) {
   --ratio: calc(4 / 6);
 }
 
+.paper[data-paper='id-1'] {
+  --ratio: calc(28 / 34);
+}
+
+.paper[data-paper='id-1-5'] {
+  --ratio: calc(30 / 40);
+}
+
+.paper[data-paper='id-2'] {
+  --ratio: calc(40 / 55);
+}
+
 .page-stage .paper[data-paper='a5'] {
   --scale: 0.82;
 }
 
 .page-stage .paper[data-paper='photo-4r'] {
   --scale: 0.68;
+}
+
+.page-stage .paper[data-paper^='id-'] {
+  --scale: 0.5;
 }
 
 .paper[data-landscape] {
@@ -314,6 +447,12 @@ html:has(dialog[open]) {
 
 :is(.paper, .face)[data-border='none'] canvas {
   object-fit: cover;
+}
+
+/* ร้านตัดรูปติดบัตรให้เต็มกรอบ */
+.paper[data-paper^='id-'] canvas {
+  object-fit: cover;
+  object-position: 50% 25%;
 }
 
 .paper[data-color='bw'] canvas {
@@ -346,6 +485,18 @@ html:has(dialog[open]) {
   font-size: 14px;
 }
 
+.settings-head .target-file {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.settings-head .all-files {
+  width: 100%;
+  margin-top: 12px;
+}
+
 .settings-head .link-button {
   margin-left: -10px;
 }
@@ -358,6 +509,42 @@ html:has(dialog[open]) {
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.copies small {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.settings .wide {
+  grid-column: 1 / -1;
+}
+
+.settings .thirds {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.tick-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tick-option input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--ink);
+}
+
+.tick-option small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
 }
 
 .settings legend,
@@ -461,6 +648,8 @@ html:has(dialog[open]) {
 /* แผ่นงาน 3D: แต่ละแผ่นพลิกรอบสันตรงกลาง ขนาดทุกแผ่นคิดจากมิลลิเมตรจริง */
 .summary-files .book {
   display: grid;
+  /* ชื่อไฟล์ยาวในช่องเลือกต้องไม่ดันกล่องให้กว้างออก */
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   background: #232a47;
   color: #fff;
@@ -484,6 +673,7 @@ html:has(dialog[open]) {
   background: #fff;
   color: var(--ink);
   font: inherit;
+  text-overflow: ellipsis;
 }
 
 .book-stage {
@@ -500,12 +690,15 @@ html:has(dialog[open]) {
 }
 
 .book-spine {
-  --mm: min(90cqw / var(--span), 88cqh / var(--tallest));
+  --mm: min(
+    (92cqw - 2 * var(--ruler)) / var(--span),
+    (88cqh - 1.4 * var(--ruler)) / var(--tallest)
+  );
   position: relative;
   left: 50%;
   width: 0;
   height: 100%;
-  transform: translateX(calc(var(--shift) * var(--mm))) rotateX(16deg);
+  transform: translate(calc(var(--shift) * var(--mm)), calc(var(--ruler) / -2)) rotateX(16deg);
   transform-style: preserve-3d;
 }
 
@@ -575,6 +768,138 @@ html:has(dialog[open]) {
   font-size: 14px;
 }
 
+/* ไม้บรรทัด: 1 ขีดยาวคือ 1 ซม. ตามสัดส่วนเดียวกับแผ่นกระดาษ */
+.ruler {
+  --tick: calc(10 * var(--mm));
+  position: absolute;
+  top: calc(50% + var(--top) * var(--mm));
+  left: calc(var(--left) * var(--mm));
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background-color: var(--yellow);
+  background-repeat: no-repeat;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ruler[data-axis='x'] {
+  width: calc(var(--length) * var(--mm));
+  height: calc(var(--ruler) - 4px);
+  margin-top: 4px;
+  background-image:
+    repeating-linear-gradient(90deg, var(--ink) 0 1px, transparent 1px var(--tick)),
+    repeating-linear-gradient(90deg, var(--ink) 0 1px, transparent 1px calc(var(--tick) / 2));
+  background-size:
+    100% 8px,
+    100% 4px;
+}
+
+.ruler[data-axis='y'] {
+  width: calc(var(--ruler) - 4px);
+  height: calc(var(--length) * var(--mm));
+  margin-left: 4px;
+  background-image:
+    repeating-linear-gradient(var(--ink) 0 1px, transparent 1px var(--tick)),
+    repeating-linear-gradient(var(--ink) 0 1px, transparent 1px calc(var(--tick) / 2));
+  background-size:
+    8px 100%,
+    4px 100%;
+}
+
+.ruler[data-side='left'] {
+  margin-left: calc(-1 * var(--ruler));
+  background-position: right top;
+}
+
+.ruler :is(span, b) {
+  position: absolute;
+}
+
+/* บนจอเล็กป้ายปลายทับเลขก่อนหน้า ให้เห็นแค่ความยาวรวม */
+.ruler b {
+  z-index: 1;
+  padding: 2px 0 0 4px;
+  background: var(--yellow);
+}
+
+.ruler[data-axis='y'] b {
+  padding: 4px 0 0;
+}
+
+.ruler[data-axis='x'] :is(span, b) {
+  bottom: 2px;
+}
+
+.ruler[data-axis='x'] span {
+  left: calc(var(--at) * var(--mm));
+  transform: translateX(-50%);
+}
+
+.ruler[data-axis='x'] span:first-child {
+  left: 3px;
+  transform: none;
+}
+
+.ruler[data-axis='x'] b {
+  right: 4px;
+}
+
+/* แนวตั้งอ่านจากบนลงล่าง */
+.ruler[data-axis='y'] :is(span, b) {
+  writing-mode: vertical-rl;
+}
+
+.ruler[data-axis='y'][data-side='left'] :is(span, b) {
+  left: 2px;
+}
+
+.ruler[data-axis='y'][data-side='right'] :is(span, b) {
+  right: 2px;
+}
+
+.ruler[data-axis='y'] span {
+  top: calc(var(--at) * var(--mm));
+  transform: translateY(-50%);
+}
+
+.ruler[data-axis='y'] span:first-child {
+  top: 3px;
+  transform: none;
+}
+
+.ruler[data-axis='y'] b {
+  bottom: 4px;
+}
+
+/* กรอบ A4 ไว้เทียบกระดาษที่เล็กกว่า */
+.a4-outline {
+  position: absolute;
+  top: calc(50% - var(--height) * var(--mm) / 2);
+  left: calc(var(--left) * var(--mm));
+  width: calc(var(--width) * var(--mm));
+  height: calc(var(--height) * var(--mm));
+  border: 2px dashed rgb(255 255 255 / 0.55);
+  border-radius: 4px;
+  transform: translateZ(-6px);
+}
+
+.a4-outline span {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  color: rgb(255 255 255 / 0.8);
+  font-weight: 600;
+}
+
+.book-caption small {
+  color: rgb(255 255 255 / 0.75);
+  font-size: 14px;
+  text-wrap: balance;
+}
+
 .book-caption {
   display: flex;
   justify-content: center;
@@ -597,6 +922,7 @@ html:has(dialog[open]) {
 
 .book-controls {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
 }
@@ -726,6 +1052,23 @@ html:has(dialog[open]) {
   .settings.open {
     visibility: visible;
     transform: none;
+  }
+
+  .upload header .file-settings {
+    display: block;
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .upload header .pick-file {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .pick-file .file-name {
+    max-width: 100%;
   }
 
   .settings-done,

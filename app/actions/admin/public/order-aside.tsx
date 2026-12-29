@@ -1,8 +1,8 @@
 import { on, type Handle } from 'remix/component'
 
 import { routes } from '../../../routes.ts'
-import type { Order, Receive } from '../../../shared/order.ts'
-import { formatBaht, sheetCount } from '../../../shared/pricing.ts'
+import { isPaid, paysShopForDelivery, type Order, type Receive } from '../../../shared/order.ts'
+import { describeAmount, formatBaht } from '../../../shared/pricing.ts'
 import { CopyButton } from '../../public/copy-button.tsx'
 import { RiderLogo } from '../../public/rider-logo.tsx'
 import { shortId, STAGE_LABELS, stageOf } from './queue.ts'
@@ -15,12 +15,12 @@ export function OrderAside(
     others: Order[]
     onOpen: (id: string) => void
     onHistory: () => void
+    onCancelReceipt: () => void
   }>,
 ) {
   return () => {
-    let { order, others, onOpen, onHistory } = handle.props
+    let { order, others, onOpen, onHistory, onCancelReceipt } = handle.props
     let { customer, quote, files } = order
-    let sheets = files.flatMap((file) => file.jobs).reduce((sum, job) => sum + sheetCount(job), 0)
     return (
       <aside class="order-aside" aria-label="ข้อมูลออเดอร์">
         <section class="who">
@@ -47,26 +47,63 @@ export function OrderAside(
 
         <ReceiveCard order={order} />
 
+        {isPaid(order) && (
+          <section class="receipt-box">
+            <h2>ใบเสร็จ</h2>
+            {order.receipt ? (
+              <>
+                <p>
+                  <b>{order.receipt.number}</b> {order.receipt.buyerName}
+                </p>
+                <a
+                  class="button"
+                  href={routes.adminApi.receiptPdf.href({ orderId: order.id })}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  เปิดหรือปริ้นใบเสร็จ
+                </a>
+                <details key={order.receipt.number}>
+                  <summary>ข้อมูลผิด ต้องออกใหม่</summary>
+                  <p>ยกเลิกใบนี้แล้วลูกค้าขอใหม่ได้จากลิงก์เดิม เลขที่นี้จะไม่ใช้ซ้ำ</p>
+                  <button type="button" class="button danger" mix={on('click', () => onCancelReceipt())}>
+                    ยกเลิกใบเสร็จ
+                  </button>
+                </details>
+              </>
+            ) : (
+              <p>ลูกค้ายังไม่ได้ขอ</p>
+            )}
+          </section>
+        )}
+
         <section class="order-facts">
           <dl>
             <div>
-              <dt>ยอดค่าปริ้น</dt>
+              <dt>ยอดที่ลูกค้าโอน</dt>
               <dd>
                 <strong>{formatBaht(quote.total)}</strong> บาท
               </dd>
             </div>
+            {!!quote.delivery && (
+              <div>
+                <dt>รวมค่าส่ง</dt>
+                <dd>{formatBaht(quote.delivery)} บาท</dd>
+              </div>
+            )}
             {quote.discount && (
               <div>
                 <dt>ลดให้แล้ว</dt>
                 <dd>
-                  {formatBaht(quote.discount)} จาก {formatBaht(quote.total + quote.discount)} บาท
+                  {formatBaht(quote.discount)} จาก{' '}
+                  {formatBaht(quote.total + quote.discount - (quote.delivery ?? 0))} บาท
                 </dd>
               </div>
             )}
             <div>
               <dt>งานปริ้น</dt>
               <dd>
-                {formatBaht(sheets)} แผ่น · {files.length} ไฟล์
+                {describeAmount(files.flatMap((file) => file.jobs))} · {files.length} ไฟล์
               </dd>
             </div>
             <div>
@@ -153,7 +190,10 @@ function describe({ receive, status }: Order): [headline: string, detail: string
   }
   if (receive.method === 'pickup') return ['ลูกค้ามารับเอง', 'ถามเลขออเดอร์ก่อนส่งงาน']
   return receive.booking === 'shop'
-    ? ['ร้านเป็นคนเรียกไรเดอร์', 'ลูกค้ากรอกที่อยู่มาแล้ว']
+    ? [
+        'ร้านเป็นคนเรียกไรเดอร์',
+        paysShopForDelivery(receive) ? 'ลูกค้าจ่ายค่าส่งรวมกับร้าน' : 'เก็บค่าส่งปลายทาง',
+      ]
     : ['ลูกค้าเรียกไรเดอร์เอง', 'ร้านแค่ส่งงานให้ไรเดอร์']
 }
 

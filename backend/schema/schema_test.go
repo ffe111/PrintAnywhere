@@ -25,11 +25,16 @@ func TestMigrateFreshAndIdempotent(t *testing.T) {
 
 	var count int
 	require.NoError(t, db.QueryRowContext(ctx, "select count(*) from schema_migrations").Scan(&count))
-	assert.Equal(t, 6, count)
+	assert.Equal(t, 10, count)
 
 	var nightMin float64
 	require.NoError(t, db.QueryRowContext(ctx, "select (data->>'nightMinimum')::float8 from prices where id = 1").Scan(&nightMin))
 	assert.Equal(t, 20.0, nightMin)
+
+	var copyRate, printRate float64
+	require.NoError(t, db.QueryRowContext(ctx, "select (data->'rates'->>'copy-a4-bw-single')::float8, (data->'rates'->>'a4-bw-single')::float8 from prices where id = 1").Scan(&copyRate, &printRate))
+	assert.Equal(t, 2.0, copyRate)
+	assert.Equal(t, 5.0, printRate)
 }
 
 func TestMigrateRejectsChecksumMismatchAndMissing(t *testing.T) {

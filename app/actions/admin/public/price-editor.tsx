@@ -1,8 +1,20 @@
 import { clientEntry, on, type Handle } from 'remix/component'
 
 import { routes } from '../../../routes.ts'
-import { RATE_KEYS, RATE_LABELS, type PriceTable } from '../../../shared/pricing.ts'
+import { RATE_KEYS, RATE_LABELS, type PriceTable, type RateKey } from '../../../shared/pricing.ts'
 import { ApiError, callApi } from '../../public/api.ts'
+
+const GROUPS: { title: string; note?: string; has: (rate: RateKey) => boolean }[] = [
+  { title: 'ปริ้น (บาท/แผ่น)', has: (rate) => /^(a4|a5|photo)-/.test(rate) },
+  { title: 'ถ่ายเอกสาร A4 (บาท/แผ่น)', has: (rate) => rate.startsWith('copy-a4-') },
+  {
+    title: 'ถ่ายเอกสาร A5 (บาท/แผ่น)',
+    note: 'หน้าสั่งพิมพ์จะแนะนำให้ถ่าย A5 เมื่อราคาถูกกว่าปริ้น A5',
+    has: (rate) => rate.startsWith('copy-a5-'),
+  },
+  { title: 'รูปติดบัตร (บาท)', has: (rate) => rate.startsWith('id-') },
+  { title: 'เคลือบ (บาท/แผ่น)', has: (rate) => rate.startsWith('laminate-') },
+]
 
 export const PriceEditor = clientEntry(
   import.meta.url,
@@ -62,12 +74,15 @@ export const PriceEditor = clientEntry(
           <h1>ราคา</h1>
           <p>ราคาใหม่ใช้กับออเดอร์ที่เข้ามาหลังบันทึก ออเดอร์เดิมไม่เปลี่ยน</p>
 
-          <fieldset>
-            <legend>ราคาปกติ (บาท/แผ่น)</legend>
-            {RATE_KEYS.map((key) => (
-              <PriceField key={key} name={key} label={RATE_LABELS[key]} value={prices.rates[key]} />
-            ))}
-          </fieldset>
+          {GROUPS.map(({ title, note, has }) => (
+            <fieldset key={title}>
+              <legend>{title}</legend>
+              {note && <p>{note}</p>}
+              {RATE_KEYS.filter(has).map((key) => (
+                <PriceField key={key} name={key} label={RATE_LABELS[key]} value={prices.rates[key]} />
+              ))}
+            </fieldset>
+          ))}
 
           {(['bw', 'color'] as const).map((color) => (
             <fieldset key={color}>

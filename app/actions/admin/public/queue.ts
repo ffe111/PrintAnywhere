@@ -1,6 +1,6 @@
 // กติกาจัดคิวงานหลังบ้าน: งานไหนอยู่กลุ่มไหน รอมานานเท่าไร และงานไหนควรทำก่อน
 
-import type { Order, OrderEvent, OrderStatus } from '../../../shared/order.ts'
+import { isPricePending, type Order, type OrderEvent, type OrderStatus } from '../../../shared/order.ts'
 
 export type Stage = 'slip' | 'print' | 'handover' | 'discount' | 'unpaid' | 'customer' | 'done'
 
@@ -11,7 +11,7 @@ export const STAGE_LABELS: Record<Stage, string> = {
   slip: 'ตรวจสลิป',
   print: 'ต้องปริ้น',
   handover: 'ส่งมอบ',
-  discount: 'ขอส่วนลด',
+  discount: 'คุยราคา',
   unpaid: 'รอจ่าย',
   customer: 'รอลูกค้า',
   done: 'เสร็จแล้ว',
@@ -48,7 +48,7 @@ export function searchOrders(orders: Order[], input: string): Order[] {
 export function stageOf(order: Order): Stage {
   switch (order.status) {
     case 'awaiting_payment':
-      return order.discount === 'requested' ? 'discount' : 'unpaid'
+      return isPricePending(order) ? 'discount' : 'unpaid'
     case 'slip_review':
       return 'slip'
     case 'printing':
@@ -65,7 +65,8 @@ export function stageOf(order: Order): Stage {
 }
 
 const ENTERED_BY: Record<OrderStatus, OrderEvent['type'][]> = {
-  awaiting_payment: ['ordered', 'discount_requested'],
+  // เลือกจ่ายค่าส่งรวมกับร้าน เริ่มรอตั้งแต่เลือกวิธีรับ
+  awaiting_payment: ['ordered', 'discount_requested', 'receive_chosen'],
   slip_review: ['slip_uploaded'],
   slip_rejected: ['slip_rejected'],
   printing: ['slip_approved'],

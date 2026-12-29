@@ -21,10 +21,11 @@ export function OrderPage(
     nightMinimum: number
     /** null คือยังไม่ได้ตั้ง QR จริง */
     payment: { name: string } | null
+    receipts?: boolean
   }>,
 ) {
   return () => {
-    let { order, nightMinimum, payment } = handle.props
+    let { order, nightMinimum, payment, receipts = true } = handle.props
     return (
       <Document title={`ออเดอร์ ${order.id} | ${SHOP.name}`} head={STYLES}>
         <SiteHeader />
@@ -32,6 +33,7 @@ export function OrderPage(
           initialOrder={order}
           nightMinimum={nightMinimum}
           payment={payment}
+          receipts={receipts}
           now={new Date().toISOString()}
         />
         <ChatButton />

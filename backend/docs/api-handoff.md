@@ -60,15 +60,22 @@ Session tokens are opaque random values stored as SHA-256 hashes in PostgreSQL (
 | POST | `/order.getByToken` | `application/json` | `{ "token": string }` | `Order` |
 | POST | `/order.requestDiscount` | `application/json` | `{ "token": string, "requested": bool }` | `Order` |
 | POST | `/order.submitSlip` | `multipart/form-data` | `token`, `total`?, `slip` (1 JPEG/PNG file, max 10 MB; PDF rejected) | `Order` |
+| POST | `/order.issueReceipt` | `application/json` | `{ "token": string, "name": string, "address": string, "withDelivery"?: bool }` | `Order` |
 | POST | `/order.chooseReceive` | `application/json` | `{ "token": string, "receive": Receive }` | `Order` |
 
 Notes:
 - `order.create` computes `jobs` and `quote` server-side from `settings` and the active DB `prices` table; any client-supplied price is ignored.
 - PDF/JPEG/PNG file types are sniffed from magic bytes (`%PDF-`, `FF D8 FF`, `89 50 4E 47`). PDF page count verification remains the caller's responsibility when calling directly (e.g. Remix `pdfjs-dist` in front of Go).
 - Phone numbers accept `0XX-XXX-XXXX`, `0X-XXX-XXXX`, spaces, hyphens, or `+66` prefix and normalize to hyphenated Thai format.
+- A stapled file can have at most 100 plain sheets per copy (`VALIDATION`).
 - `order.create` takes an optional `staple` field, a JSON `boolean[]` with one flag per file in upload order, returned as `PrintFile.staple`. `PageSettings.borderless` only applies to `photo-a4`; its jobs always carry `borderless`, except on orders placed before the choice existed.
+- ID photos use `paper` `id-1`, `id-1-5` or `id-2`. `copies` is then the number of pictures, 6 or full dozens, priced per picture by `<paper>-6`, `<paper>-12` and `<paper>-next`.
+- `PageSettings.laminate` (A4, A5 and `photo-a4`) charges `laminate-a4` or `laminate-a5` for every sheet.
+- `PageSettings.photocopies` (0..999) adds sets copied from the printed one, charged at the `copy-<paper>-*` rates. They do not count towards the A4 print promotion.
 - `order.create` rejects >50 files, >50 MB per file, or >300 MB total with `FILE_TOO_LARGE`.
 - `order.chooseReceive` succeeds only when order status is `awaiting_payment`, `slip_review`, `slip_rejected`, `printing`, or `ready`. Full recipient fields (`name`, `phone`, `address`) are required only when `method` is `"lineman"` or `"grab"` and `booking` is `"shop"`.
+- `Receive.payVia` (`rider` by default, or `shop`) applies when `booking` is `shop`. With `shop` the customer cannot pay until `order.setDelivery` sets `quote.delivery`, which is part of `quote.total`. A new rider or address clears the fee, and nothing about delivery can change once it is paid for.
+- `order.issueReceipt` works from `printing` on, once per order. Numbers run per Buddhist year (`2569-0001`) and are never reused. The receipt keeps the shop settings of that moment.
 - `order.submitSlip` succeeds only when status is `awaiting_payment` or `slip_rejected`, `receive` has been chosen, and no order files have been purged (otherwise `CONFLICT`). If `total` is sent and differs from the current `quote.total`, it returns `CONFLICT` so nobody pays a stale price. An unanswered discount request ends here.
 - `order.requestDiscount` works only while `awaiting_payment`, until the shop has answered, and while order files have not been purged (otherwise `CONFLICT`). `requested: false` withdraws the request.
 
@@ -81,10 +88,14 @@ Notes:
 | POST | `/order.list` | `application/json` | `{ "statuses"?: string[], "search"?: string, "paginate"?: { "page": int, "perPage": int }, "sort"?: { "field": "listAt"\|"createdAt"\|"id", "direction": "asc"\|"desc" } }` | `{ "items": Order[], "page": int, "perPage": int, "next": bool }` |
 | POST | `/order.get` | `application/json` | `{ "id": string }` | `Order` |
 | POST | `/order.setDiscount` | `application/json` | `{ "id": string, "total": number \| null }` | `Order` |
+| POST | `/order.setDelivery` | `application/json` | `{ "id": string, "fee": number }` | `Order` |
+| POST | `/order.cancelReceipt` | `application/json` | `{ "id": string }` | `Order` |
+| POST | `/receipt.getSettings` | `application/json` | `{}` | `ReceiptSettings` |
+| POST | `/receipt.saveSettings` | `application/json` | `ReceiptSettings` | `ReceiptSettings` |
 | POST | `/order.reviewSlip` | `application/json` | `{ "id": string, "approved": bool, "reason"?: string }` | `Order` |
 | POST | `/order.advance` | `application/json` | `{ "id": string, "from": OrderStatus }` | `Order` |
 | POST | `/order.undo` | `application/json` | `{ "id": string, "eventAt": string }` | `Order` |
-| POST | `/order.setPrinted` | `application/json` | `{ "id": string, "job": "<fileId>:<jobIndex>", "printed": bool }` | `Order` |
+| POST | `/order.setPrinted` | `application/json` | `{ "id": string, "job": "<fileId>:<jobIndex>[:copy\|:laminate]", "printed": bool }` | `Order` |
 | GET | `/order.file?orderId=<id>&fileId=<fid>[&download=1]` | - | query params | raw file bytes (`Cache-Control: no-store`, `X-Content-Type-Options: nosniff`) |
 | GET | `/order.slip?orderId=<id>` | - | query param | latest slip image bytes |
 | POST | `/price.save` | `application/json` | `PriceTable` | `PriceTable` |
@@ -98,10 +109,10 @@ Notes:
   - `ready` -> `delivering` (if shop-booked rider) or `done` (if pickup or customer-booked rider); returns `CONFLICT` while `receive` is `null`
   - `delivering` -> `done`
 - `order.undo` reverts the shop's latest step (`discount_agreed`, `discount_declined`, `slip_approved`, `slip_rejected`, `printed`, `rider_called`, `completed`) and appends an `undone` event. It returns `CONFLICT` if `eventAt` is not the latest event, if any order file has been purged, or when reverting to `slip_review` after all slips have been purged.
-- `order.setPrinted` only works while the order is `printing`. `Order.printed` lists the finished job keys.
+- `order.setPrinted` only works while the order is `printing`. `Order.printed` lists the finished step keys. A job with `photocopies` adds the step `<fileId>:<jobIndex>:copy`, and one with `laminate` adds `<fileId>:<jobIndex>:laminate`.
 - `order.file` and `order.slip` return HTTP `404` when the record, file, or purged artifact is missing, and the standard JSON envelope with `UNAUTHORIZED` when unauthenticated. `PrintFile.purgedAt` is omitted while the file is still stored and set to an RFC 3339 timestamp after cleanup purges it.
 - Background file cleanup runs on startup and every `CLEANUP_INTERVAL` (default `1h`; `0` disables) in batches of 500. It purges files from disk (pruning empty parent directories) and marks `purged_at` (keeping order metadata) using `FILE_RETENTION_DONE` (default `168h`), `FILE_RETENTION_ABANDONED` (default `48h`, skips `discount = 'requested'`, anchored on the latest `discount_agreed`/`discount_declined`/`discount_cancelled` event or `created_at`), and `SLIP_RETENTION` (default `2160h`, skips orders in `slip_review`). Setting any retention duration to `0` disables that category.
-- `price.save` validates all 10 `RateKeys` are finite and `> 0`, `nightMinimum > 0`, and `a4Bulk.bw`/`a4Bulk.color` tiers have strictly increasing `from > 1` with `price > 0`. Existing orders keep their saved `quote` snapshot.
+- `price.save` validates all 30 `RateKeys` are finite and `> 0`, `nightMinimum > 0`, and `a4Bulk.bw`/`a4Bulk.color` tiers have strictly increasing `from > 1` with `price > 0`. Existing orders keep their saved `quote` snapshot.
 
 ## Shared Contracts
 

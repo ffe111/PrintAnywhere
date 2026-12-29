@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 
 import { getContext } from 'remix/middleware/async-context'
 
-import type { Order, OrderStatus, Receive } from '../shared/order.ts'
+import type { Order, OrderStatus, Receive, ReceiptSettings } from '../shared/order.ts'
 import type { PriceTable } from '../shared/pricing.ts'
 import type { PageSettings } from '../shared/sheets.ts'
 import { getAdminToken } from './admin-session.ts'
@@ -267,7 +267,27 @@ export const backend = {
     return postJson<Order>('/order.chooseReceive', { token, receive }, { signal })
   },
 
+  issueReceipt(
+    token: string,
+    input: { name: string; address: string; withDelivery: boolean },
+    signal?: AbortSignal,
+  ) {
+    return postJson<Order>('/order.issueReceipt', { token, ...input }, { signal })
+  },
+
   // Admin orders
+  getOrder(id: string, signal?: AbortSignal) {
+    return postJson<Order>('/order.get', { id }, { auth: true, signal })
+  },
+
+  setDelivery(id: string, fee: number, signal?: AbortSignal) {
+    return postJson<Order>('/order.setDelivery', { id, fee }, { auth: true, signal })
+  },
+
+  cancelReceipt(id: string, signal?: AbortSignal) {
+    return postJson<Order>('/order.cancelReceipt', { id }, { auth: true, signal })
+  },
+
   async listOrders(signal?: AbortSignal): Promise<Order[]> {
     let all: Order[] = []
     let seen = new Set<string>()
@@ -321,6 +341,15 @@ export const backend = {
   streamSlip(orderId: string, signal?: AbortSignal) {
     let query = new URLSearchParams({ orderId })
     return streamFile(`/order.slip?${query}`, signal)
+  },
+
+  // Receipt settings
+  getReceiptSettings(signal?: AbortSignal) {
+    return postJson<ReceiptSettings>('/receipt.getSettings', {}, { auth: true, signal })
+  },
+
+  saveReceiptSettings(settings: ReceiptSettings, signal?: AbortSignal) {
+    return postJson<ReceiptSettings>('/receipt.saveSettings', settings, { auth: true, signal })
   },
 
   // Prices

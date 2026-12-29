@@ -2,12 +2,13 @@ import { on, ref, type Handle } from 'remix/component'
 
 import { routes } from '../../../routes.ts'
 import {
-  jobKey,
+  paysShopForDelivery,
   RECEIVE_LABELS,
+  workSteps,
   type Order,
   type Receive,
 } from '../../../shared/order.ts'
-import { formatBaht, sheetCount } from '../../../shared/pricing.ts'
+import { formatBaht, unitOf } from '../../../shared/pricing.ts'
 import { CopyButton } from '../../public/copy-button.tsx'
 import { Krud } from '../../public/krud.tsx'
 import { NightMate } from '../../public/night-mate.tsx'
@@ -108,8 +109,10 @@ export function DiscountPanel(handle: Handle<{ order: Order; onAgree: (total: nu
 
   return () => {
     let { order, onAgree } = handle.props
-    let regular = order.quote.total + (order.quote.discount ?? 0)
-    let agreed = order.discount === 'agreed' ? order.quote.total : null
+    // คุยเฉพาะค่างาน ค่าส่งบวกเพิ่มต่างหาก
+    let work = order.quote.total - (order.quote.delivery ?? 0)
+    let regular = work + (order.quote.discount ?? 0)
+    let agreed = order.discount === 'agreed' ? work : null
     let total = draft ?? agreed
     return (
       <>
@@ -171,6 +174,103 @@ export function DiscountPanel(handle: Handle<{ order: Order; onAgree: (total: nu
   }
 }
 
+/** ลูกค้าจ่ายค่าส่งรวมกับร้าน ร้านเช็กราคาในแอปไรเดอร์แล้วใส่ที่นี่ ปุ่มยืนยันอยู่แถบล่าง (form="delivery-form") */
+export function DeliveryPanel(
+  handle: Handle<{
+    order: Order
+    receive: Extract<Receive, { booking: 'shop' }>
+    onQuote: (fee: number) => void
+  }>,
+) {
+  let draft: number | null = null
+
+  return () => {
+    let { order, receive, onQuote } = handle.props
+    let current = order.quote.delivery ?? 0
+    let work = order.quote.total - current
+    let fee = draft ?? current
+    let app = RECEIVE_LABELS[receive.method]
+    return (
+      <>
+        <p class="big-note">
+          {current > 0
+            ? `แจ้งค่าส่ง ${formatBaht(current)} บาทแล้ว รอลูกค้าจ่าย แก้ได้จนกว่าจะแนบสลิป`
+            : `เช็กค่าส่งในแอป ${app} แล้วใส่ที่นี่ ลูกค้าจะเห็น QR รวมยอดทันที`}
+        </p>
+        <RecipientFields receive={receive} />
+        <form
+          id="delivery-form"
+          class="deal"
+          mix={on('submit', (event) => {
+            event.preventDefault()
+            onQuote(Number(new FormData(event.currentTarget).get('fee')))
+          })}
+        >
+          <p>
+            ค่างาน
+            <span>
+              <b>{formatBaht(work)}</b> บาท
+            </span>
+          </p>
+          <label>
+            ค่าส่ง
+            <span>
+              <input
+                type="number"
+                name="fee"
+                inputMode="decimal"
+                min="1"
+                max="100000"
+                step="0.01"
+                required
+                autoComplete="off"
+                defaultValue={current > 0 ? String(current) : undefined}
+                mix={on('input', (event) => {
+                  draft = event.currentTarget.valueAsNumber || 0
+                  handle.update()
+                })}
+              />
+              บาท
+            </span>
+          </label>
+          <p role="status">
+            {fee > 0
+              ? `ลูกค้าต้องโอน ${formatBaht(work + fee)} บาท`
+              : 'เผื่อราคาขึ้นไว้ด้วย ค่ารถตอนเรียกจริงอาจแพงกว่าตอนนี้'}
+          </p>
+        </form>
+        <PrintFiles order={order} unpaid />
+      </>
+    )
+  }
+}
+
+/** คัดลอกไปวางในแอปไรเดอร์ทีละช่อง */
+function RecipientFields(handle: Handle<{ receive: Extract<Receive, { booking: 'shop' }> }>) {
+  return () => {
+    let { receive } = handle.props
+    let fields: [string, string][] = [
+      ['ชื่อผู้รับ', receive.name],
+      ['เบอร์โทร', receive.phone],
+      ['ที่อยู่', receive.address],
+      ['บอกไรเดอร์', receive.riderNote ?? ''],
+    ]
+    return (
+      <dl class="copy-list">
+        {fields
+          .filter(([, value]) => value)
+          .map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+              <CopyButton text={value} label={label} />
+            </div>
+          ))}
+      </dl>
+    )
+  }
+}
+
 /** ลูกค้าเลือกวิธีรับแล้วแต่ยังไม่จ่าย ให้ร้านเห็นงานล่วงหน้า */
 export function UnpaidPanel(handle: Handle<{ order: Order }>) {
   return () => {
@@ -194,9 +294,10 @@ export function PrintPanel(
   return () => {
     let { order, onToggle } = handle.props
     let jobs = order.files.flatMap((file) =>
-      file.jobs.map((job, index) => ({
-        sheets: sheetCount(job),
-        printed: order.printed.includes(jobKey(file.id, index)),
+      workSteps(file).map(({ key, sheets, job }) => ({
+        sheets,
+        unit: unitOf(job.paper),
+        printed: order.printed.includes(key),
       })),
     )
     let total = jobs.reduce((sum, { sheets }) => sum + sheets, 0)
@@ -207,7 +308,8 @@ export function PrintPanel(
         <div class="print-progress">
           <Krud percent={(finished / total) * 100} />
           <p role="status">
-            {formatBaht(finished)}/{formatBaht(total)} แผ่น
+            {formatBaht(finished)}/{formatBaht(total)}{' '}
+            {jobs.every(({ unit }) => unit === jobs[0].unit) ? jobs[0].unit : 'ชิ้น'}
           </p>
         </div>
         <PrintFiles order={order} onToggle={onToggle} />
@@ -244,12 +346,6 @@ export function HandoverPanel(handle: Handle<{ order: Order; receive: Receive }>
       )
     }
 
-    let fields: [string, string][] = [
-      ['ชื่อผู้รับ', receive.name],
-      ['เบอร์โทร', receive.phone],
-      ['ที่อยู่', receive.address],
-      ['บอกไรเดอร์', receive.riderNote ?? ''],
-    ]
     return (
       <>
         <p class="big-note">
@@ -257,18 +353,19 @@ export function HandoverPanel(handle: Handle<{ order: Order; receive: Receive }>
             ? `${app} กำลังไปส่ง`
             : `เปิดแอป ${app} แล้วคัดลอกไปวางทีละช่อง`}
         </p>
-        <dl class="copy-list">
-          {fields
-            .filter(([, value]) => value)
-            .map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-                <CopyButton text={value} label={label} />
-              </div>
-            ))}
-        </dl>
-        <p class="hint">ค่าส่งแยกในแอป {app}</p>
+        <RecipientFields receive={receive} />
+        <p class="rider-pay">
+          {paysShopForDelivery(receive) ? (
+            <>
+              <b>ร้านจ่ายค่ารถเอง</b> ลูกค้าจ่ายค่าส่ง {formatBaht(order.quote.delivery ?? 0)} บาทรวมมาแล้ว
+              ห้ามเก็บปลายทาง
+            </>
+          ) : (
+            <>
+              <b>เก็บค่าส่งปลายทาง</b> เลือกให้ผู้รับเป็นคนจ่ายในแอป {app}
+            </>
+          )}
+        </p>
       </>
     )
   }

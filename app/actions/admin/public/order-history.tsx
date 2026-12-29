@@ -24,6 +24,7 @@ function Message(handle: Handle<{ order: Order; event: OrderEvent }>) {
       'discount_cancelled',
       'slip_uploaded',
       'receive_chosen',
+      'receipt_issued',
     ].includes(event.type)
     return (
       <li class={fromCustomer ? 'message customer' : 'message shop'}>
@@ -67,8 +68,14 @@ function describeEvent(order: Order, event: OrderEvent): string {
       return 'ไม่ลดราคา'
     case 'discount_cancelled':
       return 'ไม่รอส่วนลด จ่ายราคาปกติ'
+    case 'delivery_quoted':
+      return `แจ้งค่าส่ง ${formatBaht(Number(event.note))} บาท`
     case 'slip_uploaded':
       return 'แนบสลิปโอนเงิน'
+    case 'receipt_issued':
+      return `ออกใบเสร็จเลขที่ ${event.note}`
+    case 'receipt_cancelled':
+      return `ยกเลิกใบเสร็จเลขที่ ${event.note}`
     case 'slip_approved':
       return 'สลิปถูกต้อง เริ่มปริ้นงาน'
     case 'slip_rejected':

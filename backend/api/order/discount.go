@@ -148,7 +148,8 @@ func SetDiscount(ctx context.Context, p *SetDiscountParams) (*Order, error) {
 		if err := json.Unmarshal(quoteRaw, &quote); err != nil {
 			return err
 		}
-		regular := roundBaht(quote.Total + quote.Discount)
+		// The price talk is about printing. Any delivery fee is added on top.
+		regular := roundBaht(quote.Total + quote.Discount - quote.Delivery)
 		if p.Total == nil {
 			if err := saveDiscount(txctx, id, quoteRaw, DiscountDeclined, 0); err != nil {
 				return err

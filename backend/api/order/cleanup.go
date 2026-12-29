@@ -79,7 +79,7 @@ func purgeOrderFiles(ctx context.Context, files *storage.Store, now time.Time, s
 		  and o.status = $1
 		  and o.discount is distinct from 'requested'
 		  and coalesce(
-		    (select max(e.at) from order_events e where e.order_id = o.id and e.type in ('discount_agreed', 'discount_declined', 'discount_cancelled')),
+		    (select max(e.at) from order_events e where e.order_id = o.id and e.type in ('discount_agreed', 'discount_declined', 'discount_cancelled', 'delivery_quoted')),
 		    o.created_at
 		  ) <= $2
 		order by o.created_at asc, f.order_id asc, f.id asc
@@ -133,7 +133,7 @@ func purgeOrderFiles(ctx context.Context, files *storage.Store, now time.Time, s
 			err := pgctx.QueryRow(txctx, `
 				select status, discount, created_at,
 				       (select max(e.at) from order_events e where e.order_id = orders.id and e.type = 'completed'),
-				       (select max(e.at) from order_events e where e.order_id = orders.id and e.type in ('discount_agreed', 'discount_declined', 'discount_cancelled'))
+				       (select max(e.at) from order_events e where e.order_id = orders.id and e.type in ('discount_agreed', 'discount_declined', 'discount_cancelled', 'delivery_quoted'))
 				from orders
 				where id = $1
 				for update`,

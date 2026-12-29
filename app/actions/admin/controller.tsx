@@ -11,6 +11,7 @@ import { LoginPage } from './login-page.tsx'
 import { AdminHeader } from './public/admin-header.tsx'
 import { OrderDesk } from './public/order-desk.tsx'
 import { PriceEditor } from './public/price-editor.tsx'
+import { ReceiptSettingsForm } from './public/receipt-settings.tsx'
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
 
@@ -72,6 +73,20 @@ export default createController(routes.admin, {
           <AdminLayout title="ราคา" dark={dark}>
             <AdminHeader current="prices" dark={dark} />
             <PriceEditor initialPrices={initialPrices} />
+          </AdminLayout>,
+          { headers: NO_STORE },
+        )
+      })
+    },
+
+    receipt(context) {
+      return withAdminPage(context, async () => {
+        let initial = await backend.getReceiptSettings(context.request.signal)
+        let dark = prefersDark(context.request)
+        return context.render(
+          <AdminLayout title="ใบเสร็จ" dark={dark}>
+            <AdminHeader current="receipt" dark={dark} />
+            <ReceiptSettingsForm initial={initial} />
           </AdminLayout>,
           { headers: NO_STORE },
         )

@@ -1,8 +1,23 @@
 import { clearAdminCookie } from '../../data/admin-session.ts'
 import { BackendError } from '../../data/backend.ts'
+import { renderReceiptPdf } from '../../data/receipt-pdf.ts'
+import type { Order } from '../../shared/order.ts'
 
 export function json(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
+}
+
+/** ใบเสร็จมีชื่อและที่อยู่ลูกค้า จึงห้ามเก็บแคช */
+export async function receiptPdf(order: Order | null, disposition: 'attachment' | 'inline') {
+  if (!order?.receipt) return failure('ออเดอร์นี้ยังไม่มีใบเสร็จ', 404)
+  return new Response(new Uint8Array(await renderReceiptPdf(order, order.receipt)), {
+    headers: {
+      'Cache-Control': 'no-store',
+      'Content-Disposition': `${disposition}; filename="receipt-${order.receipt.number}.pdf"`,
+      'Content-Type': 'application/pdf',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  })
 }
 
 export function failure(message: string, status: number) {

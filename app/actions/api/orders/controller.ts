@@ -24,8 +24,9 @@ import {
   PAPER_LABELS,
   type Receive,
 } from '../../../shared/order.ts'
+import { isIdPhoto, isIdPhotoCount, type Paper } from '../../../shared/pricing.ts'
 import type { PageSettings } from '../../../shared/sheets.ts'
-import { failure, readJson, respond } from '../responses.ts'
+import { failure, readJson, receiptPdf, respond } from '../responses.ts'
 import { countPages } from './count-pages.ts'
 
 const MB = 1024 * 1024
@@ -127,6 +128,30 @@ export default createController(routes.orderApi, {
       )
     },
 
+    async issueReceipt(context) {
+      let body = await readJson(context.request)
+      let { name, address, withDelivery } = body ?? {}
+      if (typeof name !== 'string' || typeof address !== 'string') {
+        return failure('กรอกชื่อและที่อยู่ในใบเสร็จ', 400)
+      }
+      return respond(() =>
+        backend.issueReceipt(
+          context.params.token,
+          { name, address, withDelivery: withDelivery === true },
+          context.request.signal,
+        ),
+      )
+    },
+
+    receiptPdf(context) {
+      return respond(async () =>
+        receiptPdf(
+          await backend.getOrderByToken(context.params.token, context.request.signal),
+          'attachment',
+        ),
+      )
+    },
+
     async receive(context) {
       let body = await readJson(context.request)
       if (!body) return failure('เลือกวิธีรับเอกสาร', 400)
@@ -191,7 +216,7 @@ function parseSettings(input: FormDataEntryValue | null): PageSettings[][] | nul
     if (!Array.isArray(pages) || pages.length === 0) return null
     let file: PageSettings[] = []
     for (let page of pages) {
-      let { paper, color, sides, copies, borderless } = page ?? {}
+      let { paper, color, sides, copies, borderless, photocopies, laminate } = page ?? {}
       let valid =
         typeof paper === 'string' &&
         Object.hasOwn(PAPER_LABELS, paper) &&
@@ -200,9 +225,13 @@ function parseSettings(input: FormDataEntryValue | null): PageSettings[][] | nul
         Number.isInteger(copies) &&
         copies >= 1 &&
         copies <= MAX_COPIES &&
-        (borderless === undefined || typeof borderless === 'boolean')
+        (!isIdPhoto(paper as Paper) || isIdPhotoCount(copies)) &&
+        (laminate === undefined || typeof laminate === 'boolean') &&
+        (borderless === undefined || typeof borderless === 'boolean') &&
+        (photocopies === undefined ||
+          (Number.isInteger(photocopies) && photocopies >= 0 && photocopies <= MAX_COPIES))
       if (!valid) return null
-      file.push({ paper: paper as PageSettings['paper'], color, sides, copies, borderless })
+      file.push({ paper: paper as PageSettings['paper'], color, sides, copies, borderless, photocopies, laminate })
     }
     parsed.push(file)
   }

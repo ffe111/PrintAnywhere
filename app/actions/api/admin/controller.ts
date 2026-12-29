@@ -3,9 +3,9 @@ import { createController, type Middleware } from 'remix/router'
 import { getAdminToken } from '../../../data/admin-session.ts'
 import { backend } from '../../../data/backend.ts'
 import { routes } from '../../../routes.ts'
-import type { OrderStatus } from '../../../shared/order.ts'
+import type { OrderStatus, ReceiptSettings } from '../../../shared/order.ts'
 import type { PriceTable } from '../../../shared/pricing.ts'
-import { failure, readJson, respond } from '../responses.ts'
+import { failure, readJson, receiptPdf, respond } from '../responses.ts'
 
 const requireAdminApi: Middleware = async (context, next) => {
   if (!(await getAdminToken(context.request))) {
@@ -29,6 +29,39 @@ export default createController(routes.adminApi, {
       }
       return respond(() =>
         backend.setDiscount(context.params.orderId, total, context.request.signal),
+      )
+    },
+
+    async setDelivery(context) {
+      let fee = (await readJson(context.request))?.fee
+      if (typeof fee !== 'number' || !(fee > 0)) return failure('ค่าส่งต้องมากกว่า 0 บาท', 400)
+      return respond(() =>
+        backend.setDelivery(context.params.orderId, fee, context.request.signal),
+      )
+    },
+
+    receiptPdf(context) {
+      return respond(async () =>
+        receiptPdf(await backend.getOrder(context.params.orderId, context.request.signal), 'inline'),
+      )
+    },
+
+    cancelReceipt(context) {
+      return respond(() =>
+        backend.cancelReceipt(context.params.orderId, context.request.signal),
+      )
+    },
+
+    async saveReceiptSettings(context) {
+      let { taxId, bank, receiver } = (await readJson(context.request)) ?? {}
+      if ([taxId, bank, receiver].some((value) => typeof value !== 'string')) {
+        return failure('ข้อมูลใบเสร็จไม่ครบ', 400)
+      }
+      return respond(() =>
+        backend.saveReceiptSettings(
+          { taxId, bank, receiver } as ReceiptSettings,
+          context.request.signal,
+        ),
       )
     },
 

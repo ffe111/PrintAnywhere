@@ -16,6 +16,7 @@ function order(status: Order['status'], discount: Order['discount'] = null): Ord
     files: [],
     quote: { lines: [], minimumTopUp: 0, total: 0 },
     printed: [],
+    receipt: null,
     events: [],
   }
 }
@@ -28,6 +29,11 @@ describe('customer alerts', () => {
     assert.ok(isNewsForCustomer(order('awaiting_payment', 'requested'), order('awaiting_payment', 'agreed')))
     assert.ok(!isNewsForCustomer(order('ready'), order('ready')))
     assert.ok(!isNewsForCustomer(order('slip_review'), order('printing')))
+    let asking: Order = {
+      ...order('awaiting_payment'),
+      receive: { method: 'grab', booking: 'shop', name: 'a', phone: '1', address: 'b', payVia: 'shop' },
+    }
+    assert.ok(isNewsForCustomer(asking, { ...asking, quote: { ...asking.quote, delivery: 45 } }))
     // ลูกค้าเลิกรอส่วนลดเอง
     assert.ok(!isNewsForCustomer(order('awaiting_payment', 'requested'), order('awaiting_payment')))
   })

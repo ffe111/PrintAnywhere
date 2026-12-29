@@ -8,6 +8,7 @@ export const routes = route({
   admin: route('/admin', {
     orders: get('/'),
     prices: get('/prices'),
+    receipt: get('/receipt'),
     login: get('/login'),
     submitLogin: post('/login'),
     logout: post('/logout'),
@@ -15,6 +16,10 @@ export const routes = route({
   adminApi: route('/api/admin', {
     orders: get('/orders'),
     setDiscount: post('/orders/:orderId/discount'),
+    setDelivery: post('/orders/:orderId/delivery'),
+    receiptPdf: get('/orders/:orderId/receipt.pdf'),
+    cancelReceipt: post('/orders/:orderId/receipt/cancel'),
+    saveReceiptSettings: put('/receipt-settings'),
     reviewSlip: post('/orders/:orderId/slip-review'),
     advance: post('/orders/:orderId/advance'),
     undo: post('/orders/:orderId/undo'),
@@ -30,5 +35,7 @@ export const routes = route({
     paymentQr: get('/:token/payment-qr.png'),
     slip: post('/:token/slip'),
     receive: put('/:token/receive'),
+    issueReceipt: post('/:token/receipt'),
+    receiptPdf: get('/:token/receipt.pdf'),
   }),
 })

@@ -4,14 +4,40 @@ import { routes } from '../../routes.ts'
 import {
   describeBorder,
   describeJob,
+  idPhotoSize,
   MAX_COPIES,
   MAX_FILE_MB,
   MAX_FILES,
+  MAX_ID_PHOTOS,
   MAX_ORDER_MB,
   PAPER_LABELS,
 } from '../../shared/order.ts'
-import { formatBaht, quote, sheetCount, type Paper, type PriceTable } from '../../shared/pricing.ts'
-import { canStaple, effectiveSettings, isPhoto, toJobs, toSheets, type PageSettings } from '../../shared/sheets.ts'
+import {
+  describeAmount,
+  formatBaht,
+  ID_PHOTOS,
+  isIdPhoto,
+  isIdPhotoCount,
+  papersWorthCopying,
+  quote,
+  toIdPhotoCount,
+  type Paper,
+  type PriceTable,
+} from '../../shared/pricing.ts'
+import {
+  canLaminate,
+  canStaple,
+  changeSheets,
+  copyInstead,
+  effectiveSettings,
+  isPhoto,
+  printInstead,
+  MAX_STAPLE_SHEETS,
+  stapleSheets,
+  toJobs,
+  toSheets,
+  type PageSettings,
+} from '../../shared/sheets.ts'
 import { SHOP } from '../../shared/shop.ts'
 import { uploadForm } from './api.ts'
 import { AskDiscount } from './ask-discount.tsx'
@@ -22,6 +48,7 @@ import { printChoice } from './print-choice.ts'
 import { openDocument, UnreadableFile, type PrintDocument } from './print-document.ts'
 import { QuoteTable, ReceiptHead } from './receipt.tsx'
 import { SheetBook } from './sheet-book.tsx'
+import { Stepper } from './stepper.tsx'
 
 const PAPERS: Paper[] = ['a4', 'a5', 'photo-4r', 'photo-a4']
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png'
@@ -48,10 +75,13 @@ export const OrderFlow = clientEntry(
     /** เปอร์เซ็นต์ที่ส่งแล้ว ระหว่างส่งออเดอร์ */
     let sending: number | null = null
     let sendError = ''
-    /** หน้าที่เลือกไว้ ถ้าว่าง การตั้งค่ามีผลกับทุกหน้า */
+    /** ไฟล์ที่แผงตั้งค่ามีผล ว่างหรือถูกลบไปแล้วใช้ไฟล์แรก */
+    let activeId: number | null = null
+    /** ลูกค้ากดเองว่าจะตั้งค่าทุกไฟล์พร้อมกัน */
+    let allFiles = false
+    /** หน้าที่เลือกไว้ในไฟล์ที่กำลังตั้งค่า ถ้าว่างมีผลทั้งไฟล์ */
     let selected = new Set<PageSettings>()
     let lastPicked: PageSettings | null = null
-    let copiesDraft: string | null = null
     let dragging = false
     let panelOpen = false
     let viewing: { file: UploadedFile; index: number } | null = null
@@ -81,6 +111,7 @@ export const OrderFlow = clientEntry(
 
       opening += accepted.length
       step = 'settings'
+      let firstOpened = true
       handle.update()
       for (let file of accepted) {
         try {
@@ -93,9 +124,16 @@ export const OrderFlow = clientEntry(
             id: nextFileId++,
             file,
             document,
-            pages: Array.from({ length: document.pageCount }, () => ({ ...printChoice })),
+            pages: Array.from({ length: document.pageCount }, () => ({
+              ...printChoice,
+              // จำนวนจากหน้าแรกคือของต้นฉบับแผ่นเดียว ไฟล์ที่ยาวกว่านั้นให้ลูกค้าเลือกเอง
+              photocopies: document.pageCount <= printChoice.sides ? printChoice.photocopies : 0,
+            })),
             staple: false,
           })
+          // ตั้งค่าไฟล์ที่เพิ่งเพิ่มก่อน ไฟล์ที่ตั้งไว้แล้วไม่เปลี่ยนตาม
+          if (firstOpened) pickFile(files.at(-1)!)
+          firstOpened = false
         } catch (error) {
           rejected.push({
             name: file.name,
@@ -117,27 +155,120 @@ export const OrderFlow = clientEntry(
       handle.update()
     }
 
-    function togglePage(page: PageSettings, extend: boolean) {
-      let all = files.flatMap((file) => file.pages)
-      let from = lastPicked ? all.indexOf(lastPicked) : -1
+    function activeFile() {
+      return files.find((file) => file.id === activeId) ?? files[0]
+    }
+
+    function pickFile(file: UploadedFile) {
+      activeId = file.id
+      allFiles = false
+      selected.clear()
+      lastPicked = null
+    }
+
+    function togglePage(file: UploadedFile, page: PageSettings, extend: boolean) {
+      if (allFiles || file !== activeFile()) pickFile(file)
+      let from = lastPicked ? file.pages.indexOf(lastPicked) : -1
       if (extend && from !== -1) {
-        let to = all.indexOf(page)
-        for (let item of all.slice(Math.min(from, to), Math.max(from, to) + 1)) selected.add(item)
+        let to = file.pages.indexOf(page)
+        for (let item of file.pages.slice(Math.min(from, to), Math.max(from, to) + 1)) selected.add(item)
       } else if (!selected.delete(page)) {
         selected.add(page)
       }
       lastPicked = page
-      copiesDraft = null
       handle.update()
     }
 
+    /** บอกให้ชัดว่ากดแล้วอะไรจะเปลี่ยน */
+    function describeTarget() {
+      if (selected.size > 0) return `ตั้งค่า ${selected.size} หน้าที่เลือก`
+      if (files.length === 1) return 'ตั้งค่าทุกหน้า'
+      return allFiles ? `ตั้งค่าทั้ง ${files.length} ไฟล์` : 'ตั้งค่าไฟล์นี้'
+    }
+
     function targets() {
-      return selected.size > 0 ? [...selected] : files.flatMap((file) => file.pages)
+      if (selected.size > 0) return [...selected]
+      return allFiles ? files.flatMap((file) => file.pages) : activeFile().pages
     }
 
     function apply(change: Partial<PageSettings>) {
       for (let page of targets()) Object.assign(page, change)
       handle.update()
+    }
+
+    function photocopy(pages: PageSettings[], change: (count: number) => number) {
+      let papers = papersWorthCopying(handle.props.prices)
+      for (let file of files) {
+        changeSheets(file.pages, pages, ({ paper, photocopies = 0 }) =>
+          papers.includes(paper) || photocopies > 0 ? { photocopies: clamp(change(photocopies), 0) } : {},
+        )
+      }
+      handle.update()
+    }
+
+    function laminate(pages: PageSettings[], laminate: boolean) {
+      for (let file of files) changeSheets(file.pages, pages, () => ({ laminate }))
+      handle.update()
+    }
+
+    /** รูปติดบัตรนับเป็นรูป กระดาษอื่นนับเป็นชุด จำนวนเดิมจึงใช้ต่อกันไม่ได้ */
+    function choosePaper(paper: Paper) {
+      let papers = papersWorthCopying(handle.props.prices)
+      for (let page of targets()) {
+        if (isIdPhoto(paper) !== isIdPhoto(page.paper)) page.copies = isIdPhoto(paper) ? 6 : 1
+        page.paper = paper
+        if (!papers.includes(paper)) page.photocopies = 0
+      }
+      handle.update()
+    }
+
+    /** วิธีทำงานชุดเดิมที่ถูกกว่า คิดทั้งออเดอร์ เพราะการถ่ายเอกสารอาจทำให้หลุดโปรโมชันปริ้น */
+    function findSaving() {
+      let now = new Date()
+      let papers = papersWorthCopying(handle.props.prices)
+      let options = [
+        {
+          text: 'ปริ้น 1 ชุดแล้วถ่ายเอกสารที่เหลือ',
+          change: (page: PageSettings) => copyInstead(page, papers),
+        },
+        { text: 'ปริ้นทั้งหมดแทนการถ่าย ได้ราคาโปร', change: printInstead },
+      ]
+      let total = (change: (page: PageSettings) => PageSettings) => {
+        let jobs = files.flatMap((file) => toJobs(file.pages.map(change)))
+        return quote(jobs, handle.props.prices, now).total
+      }
+      let current = total((page) => page)
+      for (let { text, change } of options) {
+        let pages = files.flatMap((file) => file.pages.map(change))
+        if (pages.some((page) => Math.max(page.copies, page.photocopies ?? 0) > MAX_COPIES)) continue
+        let amount = current - total(change)
+        if (amount > 0) return { text, amount, change }
+      }
+      return null
+    }
+
+    function renderSaving() {
+      let saving = findSaving()
+      if (!saving) return null
+      let { text, amount, change } = saving
+      return (
+        <div class="saving" role="status">
+          <p>
+            {files.length > 1 && 'ทุกไฟล์: '}
+            {text} <b>ประหยัด {formatBaht(amount)} บาท</b>
+          </p>
+          <button
+            type="button"
+            class="button"
+            mix={on('click', () => {
+              for (let page of files.flatMap((file) => file.pages)) Object.assign(page, change(page))
+              handle.update()
+            })}
+          >
+            เปลี่ยนให้เลย
+          </button>
+        </div>
+      )
     }
 
     async function submit(form: HTMLFormElement) {
@@ -222,15 +353,56 @@ export const OrderFlow = clientEntry(
     function renderFile(file: UploadedFile) {
       let sheets = toSheets(file.pages)
       let mixed = sheets.filter((sheet) => sheet.mixedColor)
+      let stapled = stapleSheets(file.pages)
+      let papers = papersWorthCopying(handle.props.prices)
+      let isActive = files.length > 1 && (allFiles || file === activeFile())
       return (
         <section class="upload" key={file.id} aria-label={file.file.name}>
-          <header>
-            <h3>{file.file.name}</h3>
-            <span>{file.pages.length} หน้า</span>
-            <button type="button" mix={on('click', () => removeFile(file))}>
+          <header data-active={isActive ? 'true' : undefined}>
+            <h3>
+              {files.length === 1 ? (
+                <>
+                  <span class="file-name">{file.file.name}</span> <small>{file.pages.length} หน้า</small>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  class="pick-file"
+                  aria-pressed={isActive ? 'true' : 'false'}
+                  mix={on('click', () => {
+                    pickFile(file)
+                    handle.update()
+                  })}
+                >
+                  <span class="file-name">{file.file.name}</span>
+                  <small>
+                    {file.pages.length} หน้า · {isActive ? 'กำลังตั้งค่า' : 'กดเพื่อตั้งค่า'}
+                  </small>
+                </button>
+              )}
+            </h3>
+            {files.length > 1 && (
+              <button
+                type="button"
+                class="file-settings"
+                mix={on('click', () => {
+                  pickFile(file)
+                  panelOpen = true
+                  handle.update()
+                })}
+              >
+                ตั้งค่า<span class="visually-hidden"> {file.file.name}</span>
+              </button>
+            )}
+            <button type="button" class="remove-file" mix={on('click', () => removeFile(file))}>
               ลบ<span class="visually-hidden"> {file.file.name}</span>
             </button>
           </header>
+          {stapled > MAX_STAPLE_SHEETS && (
+            <p class="staple-limit">
+              ไฟล์นี้หนา {formatBaht(stapled)} แผ่นต่อชุด ร้านเย็บมุมได้ไม่เกิน {MAX_STAPLE_SHEETS} แผ่น
+            </p>
+          )}
           {canStaple(file.pages) && (
             <label class="staple">
               <input
@@ -252,50 +424,81 @@ export const OrderFlow = clientEntry(
           )}
           <ol class="pages">
             {file.pages.map((page, index) => {
-              let { paper, color, sides, copies, borderless } = effectiveSettings(page)
+              let settings = effectiveSettings(page)
+              let { paper, color, sides, copies, borderless, photocopies = 0 } = settings
               let isSelected = selected.has(page)
               return (
                 <li key={index}>
-                  <button
-                    type="button"
-                    class="page"
-                    aria-pressed={isSelected ? 'true' : 'false'}
-                    mix={on('click', (event) => togglePage(page, event.shiftKey))}
-                  >
-                    <span class="page-stage">
-                      <PagePreview
-                        document={file.document}
-                        page={index + 1}
-                        settings={page}
-                        size={360}
-                      />
-                    </span>
-                    <span class="page-label">
-                      <b>หน้า {index + 1}</b>
-                      <span>
-                        {PAPER_LABELS[paper]}
-                        {!isPhoto(paper) && (color === 'bw' ? ' ขาวดำ' : ' สี')}
-                        {borderless !== undefined && ` ${describeBorder(borderless)}`}
-                        {sides === 2 && ' หน้า-หลัง'}
-                        {copies > 1 && ` x${copies}`}
+                  <div class="page-card">
+                    <button
+                      type="button"
+                      class="page"
+                      aria-pressed={isSelected ? 'true' : 'false'}
+                      mix={on('click', (event) => togglePage(file, page, event.shiftKey))}
+                    >
+                      <span class="page-stage">
+                        <PagePreview
+                          document={file.document}
+                          page={index + 1}
+                          settings={page}
+                          size={360}
+                        />
                       </span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    class="zoom"
-                    aria-label={`ขยายหน้า ${index + 1}`}
-                    mix={on('click', () => view(file, index))}
-                  >
-                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-                      <path
-                        d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
+                      <span class="page-label">
+                        <b>หน้า {index + 1}</b>
+                        <span>
+                          {PAPER_LABELS[paper]}
+                          {!isPhoto(paper) && (color === 'bw' ? ' ขาวดำ' : ' สี')}
+                          {borderless !== undefined && ` ${describeBorder(borderless)}`}
+                          {sides === 2 && ' หน้า-หลัง'}
+                          {settings.laminate && ' เคลือบ'}
+                          {photocopies === 0 &&
+                            copies > 1 &&
+                            (isIdPhoto(paper) ? ` ${copies} รูป` : ` x${copies}`)}
+                          {photocopies > 0 && (
+                            <b class="copy-sum">
+                              ปริ้น {copies} + ถ่าย {photocopies} = {copies + photocopies} ชุด
+                            </b>
+                          )}
+                        </span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      class="zoom"
+                      aria-label={`ขยายหน้า ${index + 1}`}
+                      mix={on('click', () => view(file, index))}
+                    >
+                      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                        <path
+                          d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                        />
+                      </svg>
+                    </button>
+                  </div>
+                  {(papers.includes(paper) || photocopies > 0) &&
+                    (photocopies === 0 ? (
+                      <button
+                        type="button"
+                        class="add-photocopy"
+                        aria-label={`ถ่ายเอกสารหน้า ${index + 1}`}
+                        mix={on('click', () => photocopy([page], () => 1))}
+                      >
+                        + ถ่ายเอกสาร
+                      </button>
+                    ) : (
+                      <Stepper
+                        label={`ถ่ายเอกสารหน้า ${index + 1}`}
+                        value={photocopies}
+                        min={0}
+                        max={MAX_COPIES}
+                        onStep={(step) => photocopy([page], (count) => count + step)}
+                        onType={(count) => photocopy([page], () => count)}
                       />
-                    </svg>
-                  </button>
+                    ))}
                 </li>
               )
             })}
@@ -305,32 +508,35 @@ export const OrderFlow = clientEntry(
     }
 
     function renderSettings() {
+      let { prices } = handle.props
       let pages = targets()
       let common = <Key extends keyof PageSettings>(key: Key): PageSettings[Key] | null =>
         pages.every((page) => page[key] === pages[0][key]) ? pages[0][key] : null
       let paper = common('paper')
       let color = common('color')
       let sides = common('sides')
-      let copies = common('copies')
       let allPhoto = pages.every((page) => isPhoto(page.paper))
       let photoA4 = pages.filter((page) => page.paper === 'photo-a4')
-      let changeCopies = (step: number) => {
-        copiesDraft = null
-        for (let page of pages) page.copies = clampCopies(page.copies + step)
-        handle.update()
-      }
+      let idPhotos = pages.filter((page) => isIdPhoto(page.paper))
+      let sets = pages.filter((page) => !isIdPhoto(page.paper))
+      let papers = papersWorthCopying(prices)
+      let photocopies = pages
+        .filter((page) => papers.includes(page.paper) || page.photocopies)
+        .map((page) => page.photocopies ?? 0)
+      let canCopy = photocopies.length > 0
+      let laminatable = pages.filter((page) => canLaminate(page.paper))
 
       return (
         <aside class={panelOpen ? 'settings open' : 'settings'} aria-label="ตั้งค่าการพิมพ์">
           <div class="settings-head" role="status">
-            <h3>{selected.size > 0 ? `ตั้งค่า ${selected.size} หน้าที่เลือก` : 'ตั้งค่าทุกหน้า'}</h3>
+            <h3>{describeTarget()}</h3>
+            {files.length > 1 && !allFiles && <p class="target-file">{activeFile().file.name}</p>}
             {selected.size > 0 ? (
               <button
                 type="button"
                 class="link-button"
                 mix={on('click', () => {
                   selected.clear()
-                  copiesDraft = null
                   handle.update()
                 })}
               >
@@ -338,6 +544,18 @@ export const OrderFlow = clientEntry(
               </button>
             ) : (
               <p>แตะหน้าเอกสาร เพื่อตั้งค่าเฉพาะหน้านั้น</p>
+            )}
+            {files.length > 1 && selected.size === 0 && (
+              <button
+                type="button"
+                class="button all-files"
+                mix={on('click', () => {
+                  allFiles = !allFiles
+                  handle.update()
+                })}
+              >
+                {allFiles ? 'กลับไปตั้งค่าทีละไฟล์' : `ตั้งค่าทั้ง ${files.length} ไฟล์พร้อมกัน`}
+              </button>
             )}
           </div>
 
@@ -349,12 +567,37 @@ export const OrderFlow = clientEntry(
                   type="radio"
                   name="order-paper"
                   checked={paper === id}
-                  mix={on('change', () => apply({ paper: id }))}
+                  mix={on('change', () => choosePaper(id))}
                 />
                 <span>{PAPER_LABELS[id]}</span>
               </label>
             ))}
+            <label class="choice wide">
+              <input
+                type="radio"
+                name="order-paper"
+                checked={idPhotos.length === pages.length}
+                mix={on('change', () => choosePaper('id-1'))}
+              />
+              <span>รูปติดบัตร</span>
+            </label>
           </fieldset>
+          {idPhotos.length === pages.length && (
+            <fieldset class="thirds">
+              <legend>ขนาดรูป</legend>
+              {ID_PHOTOS.map((id) => (
+                <label key={id} class="choice">
+                  <input
+                    type="radio"
+                    name="order-id-size"
+                    checked={paper === id}
+                    mix={on('change', () => choosePaper(id))}
+                  />
+                  <span>{PAPER_LABELS[id].replace('รูปติดบัตร ', '')}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
           <p class="settings-note">
             กระดาษแบบอื่น{' '}
             <a href={SHOP.lineUrl} target="_blank" rel="noreferrer">
@@ -381,7 +624,9 @@ export const OrderFlow = clientEntry(
                 </fieldset>
               )}
               <p class="settings-note">
-                กระดาษโฟโต้พิมพ์สีหน้าเดียว
+                {idPhotos.length === pages.length
+                  ? `${paper && isIdPhoto(paper) ? `รูปละ ${idPhotoSize(paper)} ` : ''}ร้านจัดและตัดให้ ใช้รูปที่คมชัดและเห็นหน้าเต็ม`
+                  : 'กระดาษโฟโต้พิมพ์สีหน้าเดียว'}
                 {photoA4.some((page) => page.borderless) &&
                   ' แบบไม่มีขอบจะขยายรูปเต็มแผ่น ริมรูปอาจถูกตัด'}
               </p>
@@ -419,38 +664,84 @@ export const OrderFlow = clientEntry(
             </>
           )}
 
-          <div class="copies">
-            <label for="order-copies">จำนวนชุด</label>
-            <div class="stepper">
-              <button type="button" aria-label="ลด 1 ชุด" mix={on('click', () => changeCopies(-1))}>
-                −
-              </button>
-              <input
-                id="order-copies"
-                type="number"
-                inputMode="numeric"
-                min="1"
-                max={MAX_COPIES}
-                placeholder="ต่างกัน"
-                value={copiesDraft ?? (copies === null ? '' : String(copies))}
-                mix={[
-                  on('input', (event) => {
-                    copiesDraft = event.currentTarget.value
-                    let typed = Number(copiesDraft)
-                    if (Number.isInteger(typed) && typed === clampCopies(typed)) apply({ copies: typed })
-                    else handle.update()
-                  }),
-                  on('blur', () => {
-                    copiesDraft = null
-                    handle.update()
-                  }),
-                ]}
+          {idPhotos.length > 0 && (
+            <div class="copies">
+              <label for="order-id-photos">รูปละกี่ใบ</label>
+              <Stepper
+                key="id-photos"
+                id="order-id-photos"
+                label="จำนวนรูปติดบัตร"
+                value={sameCopies(idPhotos)}
+                min={6}
+                max={MAX_ID_PHOTOS}
+                accepts={isIdPhotoCount}
+                onStep={(step) => {
+                  for (let page of idPhotos) {
+                    page.copies = Math.min(MAX_ID_PHOTOS, toIdPhotoCount(page.copies + step * (step < 0 ? 12 : 1)))
+                  }
+                  handle.update()
+                }}
+                onType={(copies) => {
+                  for (let page of idPhotos) page.copies = copies
+                  handle.update()
+                }}
               />
-              <button type="button" aria-label="เพิ่ม 1 ชุด" mix={on('click', () => changeCopies(1))}>
-                +
-              </button>
+              <small>6 รูป หรือเป็นโหล (12, 24, 36)</small>
             </div>
-          </div>
+          )}
+          {sets.length > 0 && (
+            <div class="copies">
+              <label for="order-copies">{canCopy ? 'ปริ้นกี่ชุด' : 'จำนวนชุด'}</label>
+              <Stepper
+                key="copies"
+                id="order-copies"
+                label="จำนวนชุด"
+                value={sameCopies(sets)}
+                min={1}
+                max={MAX_COPIES}
+                onStep={(step) => {
+                  for (let page of sets) page.copies = clamp(page.copies + step, 1)
+                  handle.update()
+                }}
+                onType={(copies) => {
+                  for (let page of sets) page.copies = copies
+                  handle.update()
+                }}
+              />
+            </div>
+          )}
+          {renderSaving()}
+          {canCopy && (
+            <div class="copies">
+              <label for="order-photocopies">ถ่ายเอกสารเพิ่มกี่ชุด</label>
+              <Stepper
+                id="order-photocopies"
+                label="ถ่ายเอกสารเพิ่ม"
+                value={photocopies.every((count) => count === photocopies[0]) ? photocopies[0] : null}
+                min={0}
+                max={MAX_COPIES}
+                onStep={(step) => photocopy(pages, (count) => count + step)}
+                onType={(count) => photocopy(pages, () => count)}
+              />
+              <small>ถ่ายจากแผ่นที่ปริ้น ถูกกว่าปริ้นซ้ำ แต่คมชัดไม่เท่าแผ่นที่ปริ้น</small>
+            </div>
+          )}
+          {laminatable.length > 0 && (
+            <label class="tick-option">
+              <input
+                type="checkbox"
+                checked={laminatable.every((page) => page.laminate)}
+                mix={on('change', (event) => laminate(laminatable, event.currentTarget.checked))}
+              />
+              <span>
+                เคลือบทุกแผ่น
+                <small>
+                  A4 {formatBaht(prices.rates['laminate-a4'])} · A5{' '}
+                  {formatBaht(prices.rates['laminate-a5'])} บาท/แผ่น
+                </small>
+              </span>
+            </label>
+          )}
 
           <button
             type="button"
@@ -468,7 +759,6 @@ export const OrderFlow = clientEntry(
 
     return () => {
       let jobs = files.flatMap((file) => toJobs(file.pages))
-      let sheets = jobs.reduce((sum, job) => sum + sheetCount(job), 0)
       let price = quote(jobs, handle.props.prices, new Date())
 
       return (
@@ -541,7 +831,7 @@ export const OrderFlow = clientEntry(
                                 หน้า {job.pageRange}
                                 <small>{describeJob(job)}</small>
                               </span>
-                              <b>{sheetCount(job)} แผ่น</b>
+                              <b>{describeAmount([job])}</b>
                             </li>
                           ))}
                           {isStapled(file) && <li>เย็บมุมทีละชุด</li>}
@@ -555,6 +845,7 @@ export const OrderFlow = clientEntry(
                       <ReceiptHead kind="สรุปราคา" />
                       <QuoteTable quote={price} nightMinimum={handle.props.prices.nightMinimum} />
                     </div>
+                    {step === 'summary' && renderSaving()}
                     {step === 'summary' && (
                       <AskDiscount
                         onAsk={() => {
@@ -596,7 +887,7 @@ export const OrderFlow = clientEntry(
                 <p role="status">
                   <strong>{formatBaht(price.total)} บาท</strong>
                   <span>
-                    {formatBaht(sheets)} แผ่น · ไม่รวมค่าส่ง
+                    {describeAmount(jobs)} · ไม่รวมค่าส่ง
                     {price.minimumTopUp > 0 && ' · ขั้นต่ำช่วง 21:00-7:00'}
                   </span>
                 </p>
@@ -654,7 +945,7 @@ export const OrderFlow = clientEntry(
                         handle.update()
                       })}
                     >
-                      {selected.size > 0 ? `ตั้งค่า ${selected.size} หน้า` : 'ตั้งค่าทุกหน้า'}
+                      {describeTarget()}
                     </button>
                     <button
                       type="button"
@@ -781,11 +1072,16 @@ export const OrderFlow = clientEntry(
   },
 )
 
-/** ติ๊กไว้แล้วแต่เปลี่ยนการตั้งค่าจนเหลือแผ่นเดียว ก็ไม่ต้องเย็บ */
+/** ติ๊กไว้แล้วแต่เปลี่ยนการตั้งค่าจนบางหรือหนาเกินไป ก็ไม่ต้องเย็บ */
 function isStapled(file: UploadedFile): boolean {
   return file.staple && canStaple(file.pages)
 }
 
-function clampCopies(value: number): number {
-  return Math.min(MAX_COPIES, Math.max(1, value))
+/** null เมื่อแต่ละหน้าไม่เท่ากัน */
+function sameCopies(pages: PageSettings[]): number | null {
+  return pages.every((page) => page.copies === pages[0].copies) ? pages[0].copies : null
+}
+
+function clamp(value: number, min: number): number {
+  return Math.min(MAX_COPIES, Math.max(min, value))
 }

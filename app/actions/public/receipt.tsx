@@ -1,6 +1,6 @@
 import type { Handle } from 'remix/component'
 
-import { formatBaht, RATE_LABELS, type Quote } from '../../shared/pricing.ts'
+import { formatBaht, RATE_LABELS, rateUnit, type Quote } from '../../shared/pricing.ts'
 import { SHOP } from '../../shared/shop.ts'
 import { RollingNumber } from './rolling-number.tsx'
 
@@ -30,7 +30,7 @@ export function QuoteTable(handle: Handle<{ quote: Quote; nightMinimum: number }
               <th scope="row">
                 {RATE_LABELS[line.rate]}
                 <small>
-                  {formatBaht(line.sheets)} แผ่น x {formatBaht(line.unitPrice)} บาท
+                  {formatBaht(line.sheets)} {rateUnit(line.rate)} x {formatBaht(line.unitPrice)} บาท
                 </small>
               </th>
               <td>{formatBaht(line.amount)}</td>
@@ -49,9 +49,18 @@ export function QuoteTable(handle: Handle<{ quote: Quote; nightMinimum: number }
             <tr class="receipt-discount">
               <th scope="row">
                 ส่วนลดจากร้าน
-                <small>ราคาปกติ {formatBaht(quote.total + quote.discount)} บาท</small>
+                <small>ราคาปกติ {formatBaht(quote.total + quote.discount - (quote.delivery ?? 0))} บาท</small>
               </th>
               <td>-{formatBaht(quote.discount)}</td>
+            </tr>
+          )}
+          {!!quote.delivery && (
+            <tr>
+              <th scope="row">
+                ค่าจัดส่ง
+                <small>จ่ายรวมกับร้าน</small>
+              </th>
+              <td>{formatBaht(quote.delivery)}</td>
             </tr>
           )}
         </tbody>
@@ -63,7 +72,7 @@ export function QuoteTable(handle: Handle<{ quote: Quote; nightMinimum: number }
             </td>
           </tr>
           <tr class="receipt-note">
-            <td colSpan={2}>ยังไม่รวมค่าส่ง</td>
+            <td colSpan={2}>{quote.delivery ? 'รวมค่าส่งแล้ว' : 'ยังไม่รวมค่าส่ง'}</td>
           </tr>
         </tfoot>
       </table>

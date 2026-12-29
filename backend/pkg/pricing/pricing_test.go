@@ -129,6 +129,71 @@ func TestComputeQuote(t *testing.T) {
 	})
 }
 
+func TestIDPhotosAndLamination(t *testing.T) {
+	day := testDay(t, "12:00")
+	prices := pricing.DefaultPrices()
+	total := func(fn func(*pricing.PrintJob)) float64 {
+		return pricing.ComputeQuote([]pricing.PrintJob{makeJob(1, fn)}, prices, day).Total
+	}
+	for _, tc := range []struct {
+		paper             string
+		half, dozen, next float64
+	}{
+		{pricing.PaperID1, 70, 90, 60},
+		{pricing.PaperID15, 90, 110, 80},
+		{pricing.PaperID2, 110, 130, 90},
+	} {
+		price := func(copies int) float64 {
+			return total(func(j *pricing.PrintJob) { j.Paper, j.Color, j.Copies = tc.paper, pricing.ColorColor, copies })
+		}
+		assert.Equal(t, []float64{tc.half, tc.dozen, tc.dozen + tc.next, tc.dozen + 2*tc.next},
+			[]float64{price(6), price(12), price(24), price(36)}, tc.paper)
+	}
+
+	assert.Equal(t, 113.0, total(func(j *pricing.PrintJob) { j.Photocopies, j.Laminate = 4, true }))
+	assert.Equal(t, 18.0, total(func(j *pricing.PrintJob) { j.Paper, j.Laminate = pricing.PaperA5, true }))
+	assert.Equal(t, 53.0, pricing.ComputeQuote([]pricing.PrintJob{makeJob(3, func(j *pricing.PrintJob) { j.Sides, j.Laminate = 2, true })}, prices, day).Total)
+
+	assert.True(t, pricing.IsValidIDPhotoCount(6))
+	assert.True(t, pricing.IsValidIDPhotoCount(24))
+	for _, count := range []int{0, 1, 7, 18} {
+		assert.False(t, pricing.IsValidIDPhotoCount(count))
+	}
+	// Lamination is dropped where it is not offered.
+	id := pricing.PageSettings{Paper: pricing.PaperID1, Color: pricing.ColorBW, Sides: 2, Copies: 6, Laminate: true}
+	job := pricing.ToJobs([]pricing.PageSettings{id})[0]
+	assert.False(t, job.Laminate)
+	assert.Equal(t, 1, job.Sides)
+}
+
+func TestPhotocopies(t *testing.T) {
+	day := testDay(t, "12:00")
+	prices := pricing.DefaultPrices()
+	total := func(jobs ...pricing.PrintJob) float64 { return pricing.ComputeQuote(jobs, prices, day).Total }
+	photocopied := func(pages, sides, copies, photocopies int) pricing.PrintJob {
+		return makeJob(pages, func(j *pricing.PrintJob) {
+			j.Sides, j.Copies, j.Photocopies = sides, copies, photocopies
+		})
+	}
+
+	assert.Equal(t, 13.0, total(photocopied(1, 1, 1, 4)))
+	assert.Equal(t, 23.0, total(photocopied(3, 2, 1, 2)))
+	assert.Equal(t, 199.0, total(makeJob(38, nil), photocopied(1, 1, 1, 2)), "photocopies do not reach the print promotion")
+
+	page := pricing.PageSettings{Paper: pricing.PaperA4, Color: pricing.ColorBW, Sides: 2, Copies: 1, Photocopies: 4}
+	last := page
+	last.Photocopies = 0
+	a5 := page
+	a5.Paper = pricing.PaperA5
+	jobs := pricing.ToJobs([]pricing.PageSettings{page, page, last, a5})
+	if assert.Len(t, jobs, 3) {
+		assert.Equal(t, "1-2", jobs[0].PageRange)
+		assert.Equal(t, 4, jobs[0].Photocopies)
+		assert.Zero(t, jobs[1].Photocopies)
+		assert.Equal(t, 4, jobs[2].Photocopies)
+	}
+}
+
 func TestBorderless(t *testing.T) {
 	photo := pricing.PageSettings{Paper: pricing.PaperPhotoA4, Color: pricing.ColorBW, Sides: 2, Copies: 1}
 	full := photo

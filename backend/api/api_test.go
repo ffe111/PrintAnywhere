@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -421,6 +422,94 @@ func TestOrderLifecycleFilesAndConcurrency(t *testing.T) {
 	}, "")
 	assert.Equal(t, http.StatusOK, status)
 	assert.Equal(t, "CONFLICT", res.Error.Code)
+}
+
+func TestPhotocopySteps(t *testing.T) {
+	env := newTestEnv(t)
+	page := pricing.PageSettings{Paper: pricing.PaperA4, Color: pricing.ColorBW, Sides: 1, Copies: 1, Photocopies: 4}
+	plain := page
+	plain.Photocopies = 0
+	token := env.createOrder(t, "ถ่ายเอกสาร", "0800000009", [][]pricing.PageSettings{{page, plain}}, samplePDF, "a.pdf")
+	_, res := env.submitSlip(t, token, samplePNG)
+	require.True(t, res.OK)
+	var order apiorder.Order
+	require.NoError(t, json.Unmarshal(res.Result, &order))
+	require.Len(t, order.Files[0].Jobs, 2)
+	assert.Equal(t, 4, order.Files[0].Jobs[0].Photocopies)
+	rates := map[string]float64{}
+	for _, line := range order.Quote.Lines {
+		rates[line.Rate] = line.Amount
+	}
+	assert.Equal(t, map[string]float64{"a4-bw-single": 10, "copy-a4-bw-single": 8}, rates)
+
+	_, code := env.adminOrder(t, "/order.reviewSlip", map[string]any{"id": order.ID, "approved": true})
+	require.Empty(t, code)
+	tick := func(job string) (apiorder.Order, string) {
+		return env.adminOrder(t, "/order.setPrinted", map[string]any{"id": order.ID, "job": job, "printed": true})
+	}
+	_, code = tick("f1:0")
+	require.Empty(t, code)
+	order, code = tick("f1:0:copy")
+	require.Empty(t, code)
+	assert.Equal(t, []string{"f1:0", "f1:0:copy"}, order.Printed)
+	_, code = tick("f1:1:copy")
+	assert.Equal(t, "INVALID_REQUEST", code, "nothing to photocopy in this job")
+}
+
+func TestShopServices(t *testing.T) {
+	env := newTestEnv(t)
+	create := func(settings string) rpcResp {
+		_, res := env.postMultipart(t, "/order.create", map[string]string{
+			"name": "ทดสอบ", "phone": "0800000009", "settings": settings,
+		}, []struct {
+			field, name string
+			data        []byte
+		}{{"files", "a.png", samplePNG}})
+		return res
+	}
+
+	res := create(`[[{"paper":"id-1-5","color":"color","sides":1,"copies":24}]]`)
+	require.True(t, res.OK, "err=%v", res.Error)
+	var created apiorder.CreateResult
+	require.NoError(t, json.Unmarshal(res.Result, &created))
+	_, res = env.postJSON(t, "/order.getByToken", map[string]any{"token": created.Token}, "")
+	var order apiorder.Order
+	require.NoError(t, json.Unmarshal(res.Result, &order))
+	assert.GreaterOrEqual(t, order.Quote.Total, 190.0)
+	res = create(`[[{"paper":"id-1","color":"color","sides":1,"copies":7}]]`)
+	require.False(t, res.OK)
+	assert.Equal(t, "VALIDATION", res.Error.Code)
+
+	res = create(`[[{"paper":"a5","color":"bw","sides":1,"copies":1,"photocopies":4}]]`)
+	require.True(t, res.OK, "err=%v", res.Error)
+
+	// เครื่องเย็บของร้านรับได้ 100 แผ่นต่อชุด หน้า-หลังนับเป็นแผ่น
+	staple := func(pages, sides int) rpcResp {
+		raw, err := json.Marshal([][]pricing.PageSettings{slices.Repeat([]pricing.PageSettings{{Paper: pricing.PaperA4, Color: pricing.ColorBW, Sides: sides, Copies: 1}}, pages)})
+		require.NoError(t, err)
+		_, res := env.postMultipart(t, "/order.create", map[string]string{
+			"name": "ทดสอบ", "phone": "0800000009", "settings": string(raw), "staple": "[true]",
+		}, []struct {
+			field, name string
+			data        []byte
+		}{{"files", "a.pdf", samplePDF}})
+		return res
+	}
+	assert.True(t, staple(100, 1).OK)
+	assert.True(t, staple(200, 2).OK)
+	res = staple(101, 1)
+	require.False(t, res.OK)
+	assert.Equal(t, "VALIDATION", res.Error.Code)
+
+	token := env.createOrder(t, "เคลือบ", "0800000009", [][]pricing.PageSettings{{{Paper: pricing.PaperA4, Color: pricing.ColorBW, Sides: 1, Copies: 1, Laminate: true}}}, samplePDF, "a.pdf")
+	_, res = env.submitSlip(t, token, samplePNG)
+	require.True(t, res.OK)
+	require.NoError(t, json.Unmarshal(res.Result, &order))
+	_, code := env.adminOrder(t, "/order.reviewSlip", map[string]any{"id": order.ID, "approved": true})
+	require.Empty(t, code)
+	order, code = env.adminOrder(t, "/order.setPrinted", map[string]any{"id": order.ID, "job": "f1:0:laminate", "printed": true})
+	require.Empty(t, code)
+	assert.Equal(t, []string{"f1:0:laminate"}, order.Printed)
 }
 
 func TestStapleAndBorderless(t *testing.T) {
