@@ -21,6 +21,7 @@ import { OrderAside, ReceiveMark } from './order-aside.tsx'
 import { OrderHistory } from './order-history.tsx'
 import {
   isLate,
+  isNews,
   mostLate,
   nextToDo,
   ordersIn,
@@ -38,9 +39,11 @@ import {
   HandoverPanel,
   PrintPanel,
   SlipPanel,
+  UnpaidPanel,
   type SlipVerdict,
 } from './work-panels.tsx'
 
+const BOARD_STAGES = [...WORK_STAGES, 'unpaid'] as const
 const POLL_MS = 3000
 const TOAST_MS = 7000
 const VERDICT_MS = 700
@@ -139,10 +142,11 @@ export const OrderDesk = clientEntry(
         })
         offline = false
         if (startedAt === revision) {
-          let arrived = latest.find(
-            (order) =>
-              needsReply(order) &&
-              !orders.some((known) => known.id === order.id && stageOf(known) === stageOf(order)),
+          let arrived = latest.find((order) =>
+            isNews(
+              order,
+              orders.find((known) => known.id === order.id),
+            ),
           )
           orders = latest
           now = Date.now()
@@ -355,7 +359,7 @@ export const OrderDesk = clientEntry(
             <small>
               {term ? (
                 STAGE_LABELS[stageOf(order)]
-              ) : order.status === 'awaiting_payment' ? (
+              ) : order.status === 'awaiting_payment' && !order.receive ? (
                 `${formatBaht(totalSheets(order))} แผ่น · ยังไม่จ่าย`
               ) : (
                 <span class="receive-mark" data-method={order.receive?.method ?? 'none'}>
@@ -437,6 +441,7 @@ export const OrderDesk = clientEntry(
           ) : (
             <>
               {WORK_STAGES.map(renderGroup)}
+              {renderGroup('unpaid')}
               {renderGroup('customer')}
               <details key="done" open={done.some((order) => order.id === selectedId)}>
                 <summary>
@@ -464,6 +469,7 @@ export const OrderDesk = clientEntry(
 
     function renderActions(order: Order) {
       let locked = busy || settling
+      if (order.status === 'awaiting_payment' && !order.discount) return renderNextJob(order)
       if (order.status === 'awaiting_payment') {
         let pending = isPricePending(order)
         return (
@@ -602,7 +608,9 @@ export const OrderDesk = clientEntry(
                 </p>
               )}
             </div>
-            {order.status === 'awaiting_payment' ? (
+            {order.status === 'awaiting_payment' && !order.discount ? (
+              <UnpaidPanel order={order} />
+            ) : order.status === 'awaiting_payment' ? (
               <DiscountPanel
                 order={order}
                 onAgree={(total) => void setDiscount(order, total)}
@@ -646,7 +654,7 @@ export const OrderDesk = clientEntry(
     function renderBoard() {
       return (
         <main class="board" aria-label="กระดานงาน">
-          {WORK_STAGES.map((stage) => {
+          {BOARD_STAGES.map((stage) => {
             let group = ordersIn(stage, orders, now)
             return (
               <section key={stage}>
@@ -665,8 +673,8 @@ export const OrderDesk = clientEntry(
                     </h3>
                     <ul>
                       {stage === 'print' ? (
-                        order.files.flatMap((file) =>
-                          file.jobs.map((job, index) => (
+                        order.files.flatMap((file) => [
+                          ...file.jobs.map((job, index) => (
                             <li
                               key={jobKey(file.id, index)}
                               data-printed={
@@ -676,7 +684,8 @@ export const OrderDesk = clientEntry(
                               <b>{formatBaht(sheetCount(job))} แผ่น</b> {describeJob(job)}
                             </li>
                           )),
-                        )
+                          file.staple && <li key={`${file.id}-staple`}>เย็บมุมทีละชุด</li>,
+                        ])
                       ) : stage === 'slip' ? (
                         <li>
                           ต้องได้รับ <b>{formatBaht(order.quote.total)} บาท</b>
@@ -685,12 +694,17 @@ export const OrderDesk = clientEntry(
                         <li>
                           ราคาปกติ <b>{formatBaht(order.quote.total)} บาท</b>
                         </li>
+                      ) : stage === 'unpaid' ? (
+                        <li>
+                          <b>{formatBaht(totalSheets(order))} แผ่น</b>{' '}
+                          {order.receive && describeReceive(order.receive)}
+                        </li>
                       ) : (
                         <li>{order.receive && describeReceive(order.receive)}</li>
                       )}
                     </ul>
                     <button type="button" class="button primary" mix={on('click', () => open(order.id))}>
-                      {stage === 'slip' ? 'ตรวจสลิป' : stage === 'discount' ? 'ตอบราคา' : stage === 'print' ? 'เปิดใบงาน' : order.status === 'delivering' ? 'ดูการส่ง' : 'ส่งมอบ'}
+                      {stage === 'slip' ? 'ตรวจสลิป' : stage === 'discount' ? 'ตอบราคา' : stage === 'print' ? 'เปิดใบงาน' : stage === 'unpaid' ? 'ดูออเดอร์' : order.status === 'delivering' ? 'ดูการส่ง' : 'ส่งมอบ'}
                     </button>
                   </article>
                 ))}
@@ -789,7 +803,7 @@ export const OrderDesk = clientEntry(
                 </span>
                 <p>
                   <b>
-                    {shortId(knock)} {isPricePending(knock) ? 'ขอส่วนลด' : 'แนบสลิปแล้ว'}
+                    {shortId(knock)} {knock.status === 'slip_review' ? 'แนบสลิปแล้ว' : isPricePending(knock) ? 'ขอส่วนลด' : 'ออเดอร์ใหม่ รอจ่าย'}
                   </b>
                   {knock.customer.name} · {formatBaht(knock.quote.total)} บาท · {formatBaht(totalSheets(knock))} แผ่น
                 </p>
@@ -826,11 +840,6 @@ function markMatch(number: string, term: string) {
       {number.slice(at + digits.length)}
     </>
   )
-}
-
-/** งานที่ลูกค้าเพิ่งส่งมาและรอร้านตอบ */
-function needsReply(order: Order): boolean {
-  return order.status === 'slip_review' || isPricePending(order)
 }
 
 function waitText(order: Order, now: number): string {

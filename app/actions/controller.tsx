@@ -2,6 +2,7 @@ import { createController } from 'remix/router'
 
 import { assets } from '../assets.ts'
 import { BackendError, backend } from '../data/backend.ts'
+import { getPayment } from '../data/payment.ts'
 import { routes } from '../routes.ts'
 import { renderServiceError } from './document.tsx'
 import { HomePage } from './home-page.tsx'
@@ -34,6 +35,7 @@ export default createController(routes, {
           ? context.render(
               <OrderPage
                 order={order}
+                payment={getPayment()}
                 nightMinimum={(await backend.getPrices(context.request.signal)).nightMinimum}
               />,
               { headers },

@@ -2,7 +2,7 @@ import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
 import type { Order, OrderEvent, OrderStatus, Receive } from '../../../shared/order.ts'
-import { isLate, mostLate, nextToDo, ordersIn, searchOrders, stageOf, waitedMinutes } from './queue.ts'
+import { isLate, isNews, mostLate, nextToDo, ordersIn, searchOrders, stageOf, waitedMinutes } from './queue.ts'
 
 const NOW = Date.parse('2026-12-25T03:00:00+07:00')
 
@@ -41,10 +41,22 @@ describe('admin queue', () => {
     }
     assert.equal(stageOf(asking), 'discount')
     assert.equal(waitedMinutes(asking, NOW), 5)
-    assert.equal(stageOf({ ...asking, discount: 'agreed' }), 'customer')
+    assert.equal(stageOf({ ...asking, discount: 'agreed' }), 'unpaid')
     let paid = order('paid', 'printing', [['slip_approved', 1]])
     assert.equal(nextToDo([asking, paid], NOW)?.id, 'paid')
     assert.equal(nextToDo([asking], NOW)?.id, 'ask')
+  })
+
+  it('announces unpaid orders once and never offers them as work', () => {
+    let unpaid = order('new', 'awaiting_payment', [['ordered', 60], ['receive_chosen', 59]])
+    assert.equal(stageOf(unpaid), 'unpaid')
+    assert.equal(nextToDo([unpaid], NOW), null)
+    assert.equal(mostLate([unpaid], NOW), null)
+    assert.ok(isNews(unpaid, undefined))
+    // ร้านเพิ่งตอบเรื่องราคา ไม่ใช่ออเดอร์ใหม่
+    assert.ok(!isNews(unpaid, { ...unpaid, discount: 'requested' }))
+    assert.ok(isNews(order('new', 'slip_review', []), unpaid))
+    assert.ok(!isNews(order('new', 'printing', []), order('new', 'slip_review', [])))
   })
 
   it('finds an order by number, name or phone', () => {

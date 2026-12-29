@@ -27,6 +27,7 @@ export const routes = route({
     create: post('/'),
     show: get('/:token'),
     discount: put('/:token/discount'),
+    paymentQr: get('/:token/payment-qr.png'),
     slip: post('/:token/slip'),
     receive: put('/:token/receive'),
   }),

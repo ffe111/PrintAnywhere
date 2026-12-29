@@ -18,10 +18,12 @@
   "dependencies": {
     "cross-env": "^10.1.0",
     "pdfjs-dist": "^6.5.438",
+    "qrcode": "^1.5.4",
     "remix": "^3.5.0"
   },
   "devDependencies": {
     "@types/node": "latest",
+    "@types/qrcode": "^1.5.6",
     "esbuild": "^0.27.2",
     "harfbuzzjs": "^1.6.4",
     "typescript": "latest"

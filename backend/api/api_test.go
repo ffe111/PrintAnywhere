@@ -188,8 +188,11 @@ func (e *apiEnv) createOrder(t *testing.T, name, phone string, settings [][]pric
 	return out.Token
 }
 
+// submitSlip picks up at the shop unless the test already chose how to receive the order.
 func (e *apiEnv) submitSlip(t *testing.T, token string, data []byte) (int, rpcResp) {
 	t.Helper()
+	_, err := e.db.Exec(`update orders set receive = '{"method":"pickup"}' where token = $1 and receive is null`, token)
+	require.NoError(t, err)
 	return e.postMultipart(t, "/order.submitSlip", map[string]string{"token": token}, []struct {
 		field, name string
 		data        []byte
@@ -286,12 +289,28 @@ func TestOrderLifecycleFilesAndConcurrency(t *testing.T) {
 	assert.Empty(t, list.Items)
 	assert.False(t, list.Next)
 
+	// ต้องเลือกวิธีรับก่อนจ่าย และร้านเห็นออเดอร์ทันทีที่เลือก
+	slip := []struct {
+		field, name string
+		data        []byte
+	}{{"slip", "slip.png", samplePNG}}
+	_, res = env.postMultipart(t, "/order.submitSlip", map[string]string{"token": token}, slip)
+	require.False(t, res.OK)
+	assert.Equal(t, "CONFLICT", res.Error.Code)
 	status, res = env.postJSON(t, "/order.chooseReceive", map[string]any{
 		"token":   token,
 		"receive": map[string]any{"method": "pickup"},
 	}, "")
-	assert.Equal(t, http.StatusOK, status)
-	assert.Equal(t, "CONFLICT", res.Error.Code)
+	require.Equal(t, http.StatusOK, status)
+	require.True(t, res.OK, "err=%v", res.Error)
+	_, res = env.postJSON(t, "/order.list", map[string]any{}, env.token)
+	require.NoError(t, json.Unmarshal(res.Result, &list))
+	require.Len(t, list.Items, 1)
+	assert.Equal(t, "awaiting_payment", list.Items[0].Status)
+	_, code := env.adminOrder(t, "/order.advance", map[string]any{"id": order.ID, "from": "awaiting_payment"})
+	assert.Equal(t, "CONFLICT", code, "the shop cannot start an unpaid order")
+	_, code = env.adminOrder(t, "/order.setPrinted", map[string]any{"id": order.ID, "job": "f1:0", "printed": true})
+	assert.Equal(t, "CONFLICT", code)
 
 	status, res = env.submitSlip(t, token, samplePDF)
 	assert.Equal(t, http.StatusOK, status)
@@ -362,6 +381,9 @@ func TestOrderLifecycleFilesAndConcurrency(t *testing.T) {
 	require.Equal(t, http.StatusOK, status)
 	require.True(t, res.OK)
 
+	// ออเดอร์ที่จ่ายก่อนมีกติกานี้ อาจยังไม่ได้เลือกวิธีรับ
+	_, err = env.db.Exec(`update orders set receive = null where token = $1`, token)
+	require.NoError(t, err)
 	status, res = env.postJSON(t, "/order.advance", map[string]any{"id": order.ID, "from": "ready"}, env.token)
 	assert.Equal(t, http.StatusOK, status)
 	assert.Equal(t, "CONFLICT", res.Error.Code)
@@ -399,6 +421,42 @@ func TestOrderLifecycleFilesAndConcurrency(t *testing.T) {
 	}, "")
 	assert.Equal(t, http.StatusOK, status)
 	assert.Equal(t, "CONFLICT", res.Error.Code)
+}
+
+func TestStapleAndBorderless(t *testing.T) {
+	env := newTestEnv(t)
+	files := []struct {
+		field, name string
+		data        []byte
+	}{{"files", "a.pdf", samplePDF}, {"files", "b.png", samplePNG}}
+	create := func(staple string) rpcResp {
+		_, res := env.postMultipart(t, "/order.create", map[string]string{
+			"name":     "ทดสอบ",
+			"phone":    "0800000009",
+			"settings": `[[{"paper":"a4","color":"bw","sides":1,"copies":1}],[{"paper":"photo-a4","color":"color","sides":1,"copies":1,"borderless":true}]]`,
+			"staple":   staple,
+		}, files)
+		return res
+	}
+
+	res := create("[true,false]")
+	require.True(t, res.OK, "err=%v", res.Error)
+	var created apiorder.CreateResult
+	require.NoError(t, json.Unmarshal(res.Result, &created))
+	_, res = env.postJSON(t, "/order.getByToken", map[string]any{"token": created.Token}, "")
+	var order apiorder.Order
+	require.NoError(t, json.Unmarshal(res.Result, &order))
+	require.Len(t, order.Files, 2)
+	assert.True(t, order.Files[0].Staple)
+	assert.False(t, order.Files[1].Staple)
+	assert.Nil(t, order.Files[0].Jobs[0].Borderless)
+	assert.True(t, *order.Files[1].Jobs[0].Borderless)
+
+	for _, bad := range []string{"[true]", "null", "nope"} {
+		res = create(bad)
+		require.False(t, res.OK, bad)
+		assert.Equal(t, "VALIDATION", res.Error.Code)
+	}
 }
 
 func TestListPaginationSortAndPriceSnapshot(t *testing.T) {
@@ -561,6 +619,8 @@ func TestDiscount(t *testing.T) {
 	_, code = post("/order.requestDiscount", map[string]any{"token": tok, "requested": false}, "")
 	assert.Equal(t, "CONFLICT", code)
 
+	_, code = post("/order.chooseReceive", map[string]any{"token": tok, "receive": map[string]any{"method": "pickup"}}, "")
+	require.Empty(t, code)
 	// ลูกค้าเห็นยอดเก่าอยู่ ต้องดูยอดใหม่ก่อน
 	slip := []struct {
 		field, name string
@@ -1068,6 +1128,14 @@ func TestOrderCleanupGuardsAndEdgeCases(t *testing.T) {
 	_, err := env.db.ExecContext(ctx, `update orders set created_at = $1 where id = $2`, now.Add(-49*time.Hour), abandonedID)
 	require.NoError(t, err)
 
+	// ออเดอร์ที่เลือกวิธีรับแล้วแต่ไม่จ่าย หายจากคิวเมื่อครบ 2 วัน
+	_, chosen := env.postJSON(t, "/order.chooseReceive", map[string]any{"token": abandonedTok, "receive": map[string]any{"method": "pickup"}}, "")
+	require.True(t, chosen.OK)
+	_, listRes := env.postJSON(t, "/order.list", map[string]any{}, env.token)
+	var unpaid apiorder.ListResult
+	require.NoError(t, json.Unmarshal(listRes.Result, &unpaid))
+	assert.Empty(t, unpaid.Items)
+
 	// Answered discount order keeps files until 48h after discount decision
 	discTok := env.createOrder(t, "ต่อราคา", "0812345612", settings, samplePDF, "disc-agreed.pdf")
 	discID := orderIDByToken(discTok)
@@ -1117,6 +1185,9 @@ func TestOrderCleanupGuardsAndEdgeCases(t *testing.T) {
 	assert.Equal(t, http.StatusOK, getStatus("/order.slip?orderId="+reviewID))
 	assertExists(fileKey(undoneID), true)
 
+	_, chosen = env.postJSON(t, "/order.chooseReceive", map[string]any{"token": abandonedTok, "receive": map[string]any{"method": "pickup"}}, "")
+	require.False(t, chosen.OK)
+	assert.Equal(t, "CONFLICT", chosen.Error.Code)
 	_, res = env.submitSlip(t, abandonedTok, samplePNG)
 	assert.False(t, res.OK)
 	if res.Error != nil {

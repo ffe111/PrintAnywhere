@@ -86,12 +86,14 @@ export async function uploadForm<T>(
   }
 
   let settings: PageSettings[][] = JSON.parse(String(form.get('settings')))
+  let staple: boolean[] = JSON.parse(String(form.get('staple')))
   let createdAt = new Date()
   let files = (form.getAll('files') as File[]).map((file, index) => ({
     id: `f${index + 1}`,
     name: file.name,
     pages: settings[index].length,
     jobs: toJobs(settings[index]),
+    staple: staple[index],
   }))
   saveOrder({
     id: 'PA-ตัวอย่าง',

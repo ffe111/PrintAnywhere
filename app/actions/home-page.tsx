@@ -1,4 +1,4 @@
-import { unsafeHTML, type Handle } from 'remix/component'
+import { unsafeHTML, type Handle, type RemixNode } from 'remix/component'
 
 import { formatBaht, type PriceTable } from '../shared/pricing.ts'
 import { SHOP } from '../shared/shop.ts'
@@ -29,7 +29,7 @@ const BUSINESS_JSON = JSON.stringify({
   telephone: SHOP.phones.map((phone) => `+66${phone.replaceAll('-', '').slice(1)}`),
   address: {
     '@type': 'PostalAddress',
-    streetAddress: '2/269 ซอยพหลโยธิน 40 แยก 4 แขวงเสนานิคม',
+    streetAddress: SHOP.streetAddress,
     addressLocality: 'เขตจตุจักร',
     addressRegion: 'กรุงเทพมหานคร',
     postalCode: '10900',
@@ -143,33 +143,19 @@ function Rates(handle: Handle<{ prices: PriceTable }>) {
           <p class="notice">21:00-7:00 น. รับงานขั้นต่ำ {formatBaht(nightMinimum)} บาท</p>
         </div>
         <div>
+          <details name="rates" open>
+            <summary>ถ่ายเอกสาร</summary>
+            <SheetRates>
+              <PriceRow label="ถ่าย A4" prices={[2, 3, 5, 7]} />
+            </SheetRates>
+            <small>รับถ่ายเอกสารที่ร้านเท่านั้น</small>
+          </details>
           <details name="rates">
-            <summary>ปริ้นและถ่ายเอกสาร</summary>
-            <table>
-              <thead>
-                <tr>
-                  <td rowSpan={2}>บาท/แผ่น</td>
-                  <th scope="colgroup" colSpan={2}>
-                    ขาวดำ
-                  </th>
-                  <th scope="colgroup" colSpan={2}>
-                    สี
-                  </th>
-                </tr>
-                <tr>
-                  <th scope="col">หน้าเดียว</th>
-                  <th scope="col">หน้า-หลัง</th>
-                  <th scope="col">หน้าเดียว</th>
-                  <th scope="col">หน้า-หลัง</th>
-                </tr>
-              </thead>
-              <tbody>
-                <PriceRow label="ปริ้น A4" prices={printing('a4')} />
-                <PriceRow label="ปริ้น A5" prices={printing('a5')} />
-                <PriceRow label="ถ่าย A4*" prices={[2, 3, 5, 7]} />
-              </tbody>
-            </table>
-            <small>* ถ่ายเอกสารที่ร้านเท่านั้น</small>
+            <summary>ปริ้นเอกสาร</summary>
+            <SheetRates>
+              <PriceRow label="ปริ้น A4" prices={printing('a4')} />
+              <PriceRow label="ปริ้น A5" prices={printing('a5')} />
+            </SheetRates>
           </details>
           <details name="rates">
             <summary>รูปติดบัตร</summary>
@@ -205,6 +191,32 @@ function Rates(handle: Handle<{ prices: PriceTable }>) {
       </>
     )
   }
+}
+
+/** ตารางราคาต่อแผ่น แยกสีและจำนวนด้าน */
+function SheetRates(handle: Handle<{ children: RemixNode }>) {
+  return () => (
+    <table>
+      <thead>
+        <tr>
+          <td rowSpan={2}>บาท/แผ่น</td>
+          <th scope="colgroup" colSpan={2}>
+            ขาวดำ
+          </th>
+          <th scope="colgroup" colSpan={2}>
+            สี
+          </th>
+        </tr>
+        <tr>
+          <th scope="col">หน้าเดียว</th>
+          <th scope="col">หน้า-หลัง</th>
+          <th scope="col">หน้าเดียว</th>
+          <th scope="col">หน้า-หลัง</th>
+        </tr>
+      </thead>
+      <tbody>{handle.props.children}</tbody>
+    </table>
+  )
 }
 
 function PriceRow(handle: Handle<{ label: string; prices: number[]; unit?: string }>) {

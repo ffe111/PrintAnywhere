@@ -7,6 +7,8 @@ export interface PageSettings {
   color: Color
   sides: 1 | 2
   copies: number
+  /** พิมพ์เต็มแผ่น เลือกได้เฉพาะโฟโต้ A4 */
+  borderless?: boolean
 }
 
 export interface Sheet extends PageSettings {
@@ -21,9 +23,17 @@ export function isPhoto(paper: Paper): boolean {
   return paper === 'photo-4r' || paper === 'photo-a4'
 }
 
-/** กระดาษโฟโต้พิมพ์สีหน้าเดียวเสมอ */
+/** กระดาษโฟโต้พิมพ์สีหน้าเดียวเสมอ และมีเฉพาะโฟโต้ A4 ที่เลือกแบบไม่มีขอบได้ */
 export function effectiveSettings(settings: PageSettings): PageSettings {
-  return isPhoto(settings.paper) ? { ...settings, color: 'color', sides: 1 } : settings
+  let { borderless, ...rest } = settings
+  if (!isPhoto(rest.paper)) return rest
+  let photo: PageSettings = { ...rest, color: 'color', sides: 1 }
+  return rest.paper === 'photo-a4' ? { ...photo, borderless: borderless ?? false } : photo
+}
+
+/** เย็บได้เมื่อหนึ่งชุดมีกระดาษธรรมดาตั้งแต่ 2 แผ่น */
+export function canStaple(pages: PageSettings[]): boolean {
+  return toSheets(pages).filter((sheet) => !isPhoto(sheet.paper)).length >= 2
 }
 
 /** แผ่นกระดาษของไฟล์หนึ่งชุด หน้าติดกันอยู่แผ่นเดียวกันได้เมื่อกระดาษ ด้าน และจำนวนชุดตรงกัน */
@@ -60,7 +70,8 @@ export function toJobs(pages: PageSettings[]): PrintJob[] {
         candidate.sheet.paper === sheet.paper &&
         candidate.sheet.color === sheet.color &&
         candidate.sheet.sides === sheet.sides &&
-        candidate.sheet.copies === sheet.copies,
+        candidate.sheet.copies === sheet.copies &&
+        candidate.sheet.borderless === sheet.borderless,
     )
     // งานหน้า-หลังรวมได้เฉพาะแผ่นที่ต่อเนื่องกัน ไม่อย่างนั้นจำนวนแผ่นจะผิดเมื่อมีหน้าเศษ
     let joins = group && (sheet.sides === 1 || group.pages.at(-1) === sheet.front - 1)
@@ -75,6 +86,7 @@ export function toJobs(pages: PageSettings[]): PrintJob[] {
     color: sheet.color,
     sides: sheet.sides,
     copies: sheet.copies,
+    ...(sheet.borderless === undefined ? {} : { borderless: sheet.borderless }),
   }))
 }
 

@@ -110,7 +110,7 @@ function ReceiveCard(handle: Handle<{ order: Order }>) {
                 {receive.riderNote && <span>บอกไรเดอร์: {receive.riderNote}</span>}
               </address>
             )}
-          {!receive && order.status !== 'awaiting_payment' && (
+          {!receive && (
             <CopyButton
               text={() => new URL(routes.order.href({ token: order.token }), location.href).href}
               label="ลิงก์ให้ลูกค้าเลือก"
@@ -148,7 +148,7 @@ export function ReceiveMark(handle: Handle<{ receive: Receive | null }>) {
 function describe({ receive, status }: Order): [headline: string, detail: string] {
   if (!receive) {
     return status === 'awaiting_payment'
-      ? ['ลูกค้ายังไม่จ่ายเงิน', 'เลือกวิธีรับได้หลังแนบสลิป']
+      ? ['รอลูกค้าเลือก', 'ต้องเลือกก่อนจึงจะจ่ายเงินได้']
       : ['รอลูกค้าเลือก', 'ปริ้นไปก่อนได้ ส่งลิงก์นี้ให้ลูกค้าเลือก']
   }
   if (receive.method === 'pickup') return ['ลูกค้ามารับเอง', 'ถามเลขออเดอร์ก่อนส่งงาน']

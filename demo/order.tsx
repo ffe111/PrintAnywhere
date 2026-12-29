@@ -8,7 +8,7 @@ let order = loadOrder()
 
 createRoot(document.getElementById('app')!).render(
   order ? (
-    <OrderPage order={order} nightMinimum={DEFAULT_PRICES.nightMinimum} />
+    <OrderPage order={order} nightMinimum={DEFAULT_PRICES.nightMinimum} payment={null} />
   ) : (
     <OrderNotFoundPage />
   ),

@@ -1,7 +1,7 @@
 import { on, type Handle } from 'remix/component'
 
 import { routes } from '../../../routes.ts'
-import { jobKey, PAPER_LABELS, type Order } from '../../../shared/order.ts'
+import { describeBorder, jobKey, PAPER_LABELS, type Order } from '../../../shared/order.ts'
 import { formatBaht, sheetCount, type Paper, type PrintJob } from '../../../shared/pricing.ts'
 import { isPhoto } from '../../../shared/sheets.ts'
 
@@ -22,12 +22,14 @@ export function PrintFiles(
     order: Order
     /** ไม่ส่งมาเมื่อแค่ดู ยังไม่ถึงขั้นปริ้น */
     onToggle?: (job: string, printed: boolean) => void
+    /** ลูกค้ายังไม่จ่าย ซ่อนลิงก์ไฟล์กันเผลอปริ้น */
+    unpaid?: boolean
   }>,
 ) {
   let justTicked: string | null = null
 
   return () => {
-    let { order, onToggle } = handle.props
+    let { order, onToggle, unpaid } = handle.props
     return (
       <ul class="print-files">
         {order.files.map((file) => {
@@ -41,6 +43,8 @@ export function PrintFiles(
                 </div>
                 {file.purgedAt ? (
                   <small>ลบไฟล์แล้วตามกำหนด</small>
+                ) : unpaid ? (
+                  <small>เปิดไฟล์ได้หลังลูกค้าจ่าย</small>
                 ) : (
                   <>
                     <a href={`${href}?download`} download={file.name}>
@@ -85,6 +89,11 @@ export function PrintFiles(
                   )
                 })}
               </ul>
+              {file.staple && (
+                <p class="collate">
+                  <b>เย็บมุม</b> ลูกค้าขอให้เย็บไฟล์นี้ทีละชุด
+                </p>
+              )}
               {needsCollating(file.jobs) && (
                 <p class="collate">
                   <b>ไฟล์นี้ตั้งค่าไว้ {file.jobs.length} แบบ</b> ปริ้นครบแล้วเรียงกลับตามเลขหน้า
@@ -120,11 +129,18 @@ function JobSettings(handle: Handle<{ job: PrintJob; wholeFile: boolean }>) {
         value: job.color === 'bw' ? 'ขาวดำ' : 'สี',
         mark: job.color === 'bw' ? undefined : 'color',
       },
-      {
-        label: 'ด้าน',
-        value: job.sides === 1 ? 'หน้าเดียว' : 'หน้า-หลัง',
-        mark: job.sides === 1 ? undefined : 'sides',
-      },
+      // โฟโต้พิมพ์หน้าเดียวเสมอ จึงใช้ช่องนี้บอกขอบแทน
+      job.borderless === undefined
+        ? {
+            label: 'ด้าน',
+            value: job.sides === 1 ? 'หน้าเดียว' : 'หน้า-หลัง',
+            mark: job.sides === 1 ? undefined : 'sides',
+          }
+        : {
+            label: 'ขอบ',
+            value: describeBorder(job.borderless),
+            mark: job.borderless ? 'border' : undefined,
+          },
       {
         label: 'จำนวน',
         value: `${formatBaht(job.copies)} ชุด`,
