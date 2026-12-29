@@ -27,3 +27,6 @@ Thumbs.db
 # Local data
 db/*.sqlite
 tmp/
+
+# Database backups: มีข้อมูลลูกค้า
+/backups/

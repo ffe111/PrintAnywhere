@@ -22,6 +22,31 @@ services:
       - caddy_data:/data
       - caddy_config:/config
 
+  # สำรองฐานข้อมูลทุกวันลงโฟลเดอร์ backups ข้างไฟล์นี้
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # ผู้ใช้หลักของ EC2 ไฟล์สำรองจึงคัดลอกออกได้โดยไม่ต้องใช้ sudo
+    user: ${BACKUP_USER:-1000:1000}
+    entrypoint: ["sh", "/backup.sh"]
+    command: ["daily"]
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?ตั้ง POSTGRES_PASSWORD ใน .env ก่อน}
+      PGDATABASE: ${POSTGRES_DB:-printanywhere}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD", "sh", "/backup.sh", "healthy"]
+      interval: 10m
+      start_period: 2m
+
 volumes:
   caddy_data:
   caddy_config:
