@@ -94,7 +94,7 @@ jobs:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
-          source: docker-compose.yml,docker-compose.prod.yml,Caddyfile
+          source: docker-compose.yml,docker-compose.prod.yml,Caddyfile,backup.sh
           target: ~/printanywhere
       - name: Pull and restart
         uses: appleboy/ssh-action@v1.0.3
@@ -107,7 +107,14 @@ jobs:
             set -e
             cd ~/printanywhere
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            # ไฟล์สำรองมีข้อมูลลูกค้า ให้เจ้าของเปิดได้คนเดียว
+            mkdir -p backups && chmod 700 backups
+            export BACKUP_USER="$(id -u):$(id -g)"
             docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
+            # รุ่นใหม่อาจปรับโครงสร้างฐานข้อมูล สำรองไม่ผ่านจะไม่ deploy
+            if [ -n "$(docker compose -f docker-compose.yml -f docker-compose.prod.yml ps -q --status running db)" ]; then
+              docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --no-deps -T backup now
+            fi
             docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build --remove-orphans
             docker image prune -f
         env:

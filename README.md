@@ -105,9 +105,29 @@ npm run demo:build    # สร้าง static demo ที่ tmp/demo สำห
 
 - **GitHub Actions:** ใช้ `EC2_HOST`, `EC2_USER` และ `EC2_SSH_KEY` สำหรับเชื่อมต่อ EC2
 - **EC2:** ต้องมี Docker Compose และไฟล์ `~/printanywhere/.env` บนเครื่อง Workflow ไม่คัดลอก `.env` ไปให้
-- **ก่อนเปิดรับงานจริง:** โค้ดปัจจุบันยังแสดง QR ตัวอย่าง ควรตั้งค่าการชำระเงินจริง เปิด HTTPS และกำหนดรอบสำรองข้อมูลกับอายุการเก็บไฟล์ลูกค้าก่อน
+- **ก่อนเปิดรับงานจริง:** ตั้ง `PAYMENT_QR` และ `PAYMENT_NAME` ใน `.env` ไม่อย่างนั้นหน้าจ่ายเงินจะแสดง QR ตัวอย่าง และกรอกข้อมูลร้านในหลังบ้านเมนู "ใบเสร็จ"
 
 ดู [workflow](.github/workflows/deploy.yml) และ [Compose สำหรับ production](docker-compose.prod.yml)
+
+### สำรองและกู้คืนข้อมูล
+
+ฐานข้อมูลสำรองเองทุกวันเวลา 04:00 น. และก่อน deploy ทุกครั้ง ถ้าสำรองไม่สำเร็จจะไม่ deploy ไฟล์อยู่ที่ `~/printanywhere/backups` บน EC2 เก็บไว้ 14 วัน (`BACKUP_KEEP_DAYS`) ไฟล์เหล่านี้มีชื่อ เบอร์ และที่อยู่ลูกค้า
+
+```sh
+cd ~/printanywhere
+alias pa='docker compose -f docker-compose.yml -f docker-compose.prod.yml'
+
+pa ps backup                              # healthy คือสำรองสำเร็จภายใน 26 ชั่วโมง
+pa run --rm --no-deps backup list         # ดูไฟล์สำรอง
+pa run --rm --no-deps backup now          # สำรองเดี๋ยวนี้
+
+# กู้คืน: ทับข้อมูลปัจจุบัน ระบบสำรองข้อมูลก่อนกู้ไว้ให้ในชื่อ ...-before-restore.dump
+pa stop web api
+pa run --rm --no-deps backup restore <ชื่อไฟล์>
+pa start api web
+```
+
+สำรองเฉพาะฐานข้อมูล และเก็บไว้ในเครื่องเดียวกัน จึงกันได้แค่ลบพลาดหรืออัปเดตแล้วพัง **ไฟล์งานกับสลิปของลูกค้า และกรณีเครื่องเสีย ต้องใช้ EBS snapshot** ตั้งครั้งเดียวที่ EC2 → Lifecycle Manager → EBS snapshot policy เลือก volume ของเครื่องนี้ ทุก 24 ชั่วโมง
 
 ## Documentation
 
