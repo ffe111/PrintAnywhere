@@ -174,6 +174,21 @@ html:has(dialog[open]) {
   background: #fbe3e4;
 }
 
+.staple {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.staple input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--ink);
+}
+
 .sheet-note {
   color: #8f1a20;
   margin: 4px 0 8px;
@@ -290,6 +305,15 @@ html:has(dialog[open]) {
   height: 100%;
   min-height: 0;
   object-fit: contain;
+}
+
+/* โฟโต้ A4: เว้นขอบขาว หรือขยายรูปเต็มแผ่น */
+.paper[data-border='white'] {
+  padding: 4%;
+}
+
+:is(.paper, .face)[data-border='none'] canvas {
+  object-fit: cover;
 }
 
 .paper[data-color='bw'] canvas {
@@ -517,6 +541,12 @@ html:has(dialog[open]) {
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+
+.face[data-border='white'] canvas {
+  inset: 4%;
+  width: 92%;
+  height: 92%;
 }
 
 .face[data-color='bw'] canvas {

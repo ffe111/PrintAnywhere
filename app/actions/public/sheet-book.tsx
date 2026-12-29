@@ -1,6 +1,6 @@
 import { on, ref, type Handle } from 'remix/component'
 
-import { PAPER_LABELS } from '../../shared/order.ts'
+import { describeBorder, PAPER_LABELS } from '../../shared/order.ts'
 import type { Paper } from '../../shared/pricing.ts'
 import { effectiveSettings, isPhoto, toSheets, type PageSettings, type Sheet } from '../../shared/sheets.ts'
 import type { PrintDocument } from './print-document.ts'
@@ -210,6 +210,7 @@ function describeSide(sheets: Sheet[], index: number, side: 'front' | 'back') {
       <span>
         หน้า {sheet[side]} · {PAPER_LABELS[sheet.paper]}
         {!isPhoto(sheet.paper) && (sheet.color === 'bw' ? ' ขาวดำ' : ' สี')}
+        {sheet.borderless !== undefined && ` ${describeBorder(sheet.borderless)}`}
         {sheet.copies > 1 && ` · ${sheet.copies} ชุด`}
       </span>
     </p>
@@ -242,10 +243,12 @@ function Face(
 
   return () => {
     let { file, page, side } = handle.props
+    let settings = page === null ? null : effectiveSettings(file.pages[page - 1])
     return (
       <div
         class={`face ${side}`}
-        data-color={page === null ? undefined : effectiveSettings(file.pages[page - 1]).color}
+        data-color={settings?.color}
+        data-border={settings?.borderless === undefined ? undefined : settings.borderless ? 'none' : 'white'}
       >
         {page === null ? (
           <span class="blank">ไม่พิมพ์ด้านหลัง</span>

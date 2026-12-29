@@ -129,6 +129,21 @@ func TestComputeQuote(t *testing.T) {
 	})
 }
 
+func TestBorderless(t *testing.T) {
+	photo := pricing.PageSettings{Paper: pricing.PaperPhotoA4, Color: pricing.ColorBW, Sides: 2, Copies: 1}
+	full := photo
+	full.Borderless = true
+	jobs := pricing.ToJobs([]pricing.PageSettings{photo, full, photo})
+	assert.Len(t, jobs, 2)
+	assert.Equal(t, "1, 3", jobs[0].PageRange)
+	assert.False(t, *jobs[0].Borderless)
+	assert.Equal(t, "2", jobs[1].PageRange)
+	assert.True(t, *jobs[1].Borderless)
+
+	plain := pricing.PageSettings{Paper: pricing.PaperA4, Color: pricing.ColorBW, Sides: 1, Copies: 1, Borderless: true}
+	assert.Nil(t, pricing.ToJobs([]pricing.PageSettings{plain})[0].Borderless)
+}
+
 func TestToJobs(t *testing.T) {
 	makePages := func(count int, base pricing.PageSettings, changes map[int]func(*pricing.PageSettings)) []pricing.PageSettings {
 		out := make([]pricing.PageSettings, count)

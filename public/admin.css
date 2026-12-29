@@ -984,8 +984,13 @@ button.mate:hover {
 }
 
 /* การ์ดละไฟล์ */
+.hint + .print-files {
+  margin-top: 14px;
+}
+
 .print-files {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   max-width: 980px;
   container-type: inline-size;
@@ -1093,6 +1098,13 @@ button.mate:hover {
   .job-settings {
     grid-template-columns: minmax(92px, 1.2fr) minmax(96px, 1fr) minmax(54px, 0.8fr);
     column-gap: 8px;
+  }
+}
+
+/* จอ 1280 มีคอลัมน์ลูกค้าอยู่ด้วย ที่เหลือไม่พอสำหรับรูปแผ่นกระดาษ */
+@container (min-width: 401px) and (max-width: 580px) {
+  .print-jobs .sheet-icon {
+    display: none;
   }
 }
 
@@ -1352,7 +1364,7 @@ button.mate:hover {
 .board {
   display: grid;
   flex: 1;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(200px, 1fr));
   gap: 16px;
   min-height: 0;
   padding: 18px;
@@ -1959,7 +1971,7 @@ button.mate:hover {
   }
 
   .board {
-    grid-template-columns: repeat(4, 84vw);
+    grid-template-columns: repeat(5, 84vw);
     scroll-snap-type: x mandatory;
   }
 

@@ -66,9 +66,10 @@ Notes:
 - `order.create` computes `jobs` and `quote` server-side from `settings` and the active DB `prices` table; any client-supplied price is ignored.
 - PDF/JPEG/PNG file types are sniffed from magic bytes (`%PDF-`, `FF D8 FF`, `89 50 4E 47`). PDF page count verification remains the caller's responsibility when calling directly (e.g. Remix `pdfjs-dist` in front of Go).
 - Phone numbers accept `0XX-XXX-XXXX`, `0X-XXX-XXXX`, spaces, hyphens, or `+66` prefix and normalize to hyphenated Thai format.
+- `order.create` takes an optional `staple` field, a JSON `boolean[]` with one flag per file in upload order, returned as `PrintFile.staple`. `PageSettings.borderless` only applies to `photo-a4`; its jobs always carry `borderless`, except on orders placed before the choice existed.
 - `order.create` rejects >50 files, >50 MB per file, or >300 MB total with `FILE_TOO_LARGE`.
-- `order.chooseReceive` succeeds only when order status is `slip_review`, `slip_rejected`, `printing`, or `ready`. Full recipient fields (`name`, `phone`, `address`) are required only when `method` is `"lineman"` or `"grab"` and `booking` is `"shop"`.
-- `order.submitSlip` succeeds only when status is `awaiting_payment` or `slip_rejected` and no order files have been purged (otherwise `CONFLICT`). If `total` is sent and differs from the current `quote.total`, it returns `CONFLICT` so nobody pays a stale price. An unanswered discount request ends here.
+- `order.chooseReceive` succeeds only when order status is `awaiting_payment`, `slip_review`, `slip_rejected`, `printing`, or `ready`. Full recipient fields (`name`, `phone`, `address`) are required only when `method` is `"lineman"` or `"grab"` and `booking` is `"shop"`.
+- `order.submitSlip` succeeds only when status is `awaiting_payment` or `slip_rejected`, `receive` has been chosen, and no order files have been purged (otherwise `CONFLICT`). If `total` is sent and differs from the current `quote.total`, it returns `CONFLICT` so nobody pays a stale price. An unanswered discount request ends here.
 - `order.requestDiscount` works only while `awaiting_payment`, until the shop has answered, and while order files have not been purged (otherwise `CONFLICT`). `requested: false` withdraws the request.
 
 ## Admin Endpoints (Bearer Required)
@@ -89,7 +90,7 @@ Notes:
 | POST | `/price.save` | `application/json` | `PriceTable` | `PriceTable` |
 
 Notes:
-- `order.list` excludes `awaiting_payment` orders unless they asked for a discount (answered ones drop off two days after ordering or once their files are purged), defaults to `page=1`, `perPage=50` (max `1000`), and sorts by `listAt desc, id desc` (`coalesce(slip_submitted_at, created_at)`). It uses count-free `limit + 1` pagination and always returns `items: []` when empty.
+- `order.list` excludes `awaiting_payment` orders unless the customer has chosen `receive` or asked for a discount (all but unanswered requests drop off two days after ordering or once their files are purged), defaults to `page=1`, `perPage=50` (max `1000`), and sorts by `listAt desc, id desc` (`coalesce(slip_submitted_at, created_at)`). It uses count-free `limit + 1` pagination and always returns `items: []` when empty.
 - `order.setDiscount` stores the agreed `total` (`null` keeps the regular price) and can be repeated until a slip arrives or files are purged (`CONFLICT`). It always starts from the regular price, `quote.total + quote.discount`.
 - `order.reviewSlip` requires non-empty `reason` when `approved: false`. Transition is atomic (`WHERE id = $1 AND status = 'slip_review'`).
 - `order.advance` locks the order row (`FOR UPDATE`), verifies `status == from`, and advances:
@@ -112,4 +113,4 @@ The Remix frontend is wired to this backend via:
 1. `app/data/backend.ts`: BFF HTTP client calling the routes above (checking `body.ok`, mapping error codes to HTTP statuses, forwarding admin bearer tokens, streaming files/slips).
 2. `app/data/admin-session.ts`: `HttpOnly` cookie session helper (`pa_admin_session`) with charset validation and scheme/`COOKIE_SECURE`-based `Secure` flag.
 3. `app/actions/admin/controller.tsx` and `app/actions/api/admin/controller.ts`: SSR and API auth gating against `/auth.login`, `/auth.me`, and `/auth.logout`.
-4. Remaining follow-up: replace `app/actions/orders/public/sample-qr.tsx` with a real PromptPay QR generator.
+4. `app/data/payment.ts`: PromptPay QR with the order total, built from `PAYMENT_QR`. Without it the page shows a sample QR that cannot be paid.

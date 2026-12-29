@@ -119,6 +119,7 @@ describe('backend client contract', () => {
       phone: '080-000-0001',
       files: [new File(['%PDF-1.4'], 'doc.pdf', { type: 'application/pdf' })],
       settings,
+      staple: [true],
       askDiscount: false,
     })
 

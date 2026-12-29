@@ -15,15 +15,23 @@ const STYLES = (
 )
 
 /** หน้าเดียวตั้งแต่จ่ายเงินจนรับงาน ลิงก์ของหน้านี้คือลิงก์ติดตามออเดอร์ */
-export function OrderPage(handle: Handle<{ order: Order; nightMinimum: number }>) {
+export function OrderPage(
+  handle: Handle<{
+    order: Order
+    nightMinimum: number
+    /** null คือยังไม่ได้ตั้ง QR จริง */
+    payment: { name: string } | null
+  }>,
+) {
   return () => {
-    let { order, nightMinimum } = handle.props
+    let { order, nightMinimum, payment } = handle.props
     return (
       <Document title={`ออเดอร์ ${order.id} | ${SHOP.name}`} head={STYLES}>
         <SiteHeader />
         <OrderTracker
           initialOrder={order}
           nightMinimum={nightMinimum}
+          payment={payment}
           now={new Date().toISOString()}
         />
         <ChatButton />

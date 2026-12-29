@@ -95,6 +95,7 @@ type PrintFile struct {
 	Name     string             `json:"name"`
 	Pages    int                `json:"pages"`
 	Jobs     []pricing.PrintJob `json:"jobs"`
+	Staple   bool               `json:"staple"`
 	PurgedAt *string            `json:"purgedAt,omitempty"`
 }
 
@@ -139,7 +140,7 @@ func (s *Service) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var name, phoneRaw, settingsRaw string
+	var name, phoneRaw, settingsRaw, stapleRaw string
 	var askDiscount bool
 	type stagedFile struct {
 		name     string
@@ -205,6 +206,15 @@ func (s *Service) Create(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			askDiscount = string(b) == "true"
+		case "staple":
+			b, err := io.ReadAll(io.LimitReader(part, 1024))
+			_ = part.Close()
+			if err != nil {
+				cleanupStaged()
+				s.WriteError(w, r, codes.ErrInvalid)
+				return
+			}
+			stapleRaw = string(b)
 		case "settings":
 			b, err := io.ReadAll(io.LimitReader(part, 8*MB+1))
 			_ = part.Close()
@@ -285,12 +295,19 @@ func (s *Service) Create(w http.ResponseWriter, r *http.Request) {
 	phone, phoneOK := formatPhone(phoneRaw)
 	var settings [][]pricing.PageSettings
 	settingsErr := json.Unmarshal([]byte(settingsRaw), &settings)
+	// One flag per file, in upload order.
+	staple := make([]bool, len(staged))
+	var stapleErr error
+	if stapleRaw != "" {
+		stapleErr = json.Unmarshal([]byte(stapleRaw), &staple)
+	}
 
 	v := validator.New()
 	v.Must(name != "" && len([]rune(name)) <= 100, "กรอกชื่อของคุณ")
 	v.Must(phoneOK, "กรอกเบอร์โทรให้ครบ 9-10 หลัก")
 	v.Must(len(staged) > 0, "ข้อมูลไฟล์ไม่ครบ ลองสั่งใหม่อีกครั้ง")
 	v.Must(settingsErr == nil && len(settings) == len(staged), "ข้อมูลไฟล์ไม่ครบ ลองสั่งใหม่อีกครั้ง")
+	v.Must(stapleErr == nil && len(staple) == len(staged), "staple is invalid")
 	if settingsErr == nil {
 		for fi, pages := range settings {
 			v.Mustf(len(pages) > 0, "settings[%d] must not be empty", fi)
@@ -345,9 +362,9 @@ func (s *Service) Create(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			if _, err := pgctx.Exec(txctx, `
-				insert into order_files (order_id, id, sort_order, name, pages, mime_type, storage_key, jobs)
-				values ($1, $2, $3, $4, $5, $6, $7, $8)`,
-				orderID, fmt.Sprintf("f%d", i+1), i, f.name, len(settings[i]), f.mimeType, f.key, jobsJSON,
+				insert into order_files (order_id, id, sort_order, name, pages, mime_type, storage_key, jobs, staple)
+				values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+				orderID, fmt.Sprintf("f%d", i+1), i, f.name, len(settings[i]), f.mimeType, f.key, jobsJSON, staple[i],
 			); err != nil {
 				return err
 			}
@@ -513,13 +530,14 @@ func (s *Service) SubmitSlip(w http.ResponseWriter, r *http.Request) {
 	err = pgctx.RunInTx(ctx, func(txctx context.Context) error {
 		var status string
 		var quoteRaw []byte
+		var hasReceive bool
 		err := pgctx.QueryRow(txctx, `
-			select id, status, quote
+			select id, status, quote, coalesce(receive <> 'null'::jsonb, false)
 			from orders
 			where token = $1
 			for update`,
 			token,
-		).Scan(&orderID, &status, &quoteRaw)
+		).Scan(&orderID, &status, &quoteRaw, &hasReceive)
 		if errors.Is(err, sql.ErrNoRows) {
 			return codes.ErrNotFound
 		}
@@ -535,6 +553,9 @@ func (s *Service) SubmitSlip(w http.ResponseWriter, r *http.Request) {
 		}
 		if purged {
 			return errFilesPurged
+		}
+		if !hasReceive {
+			return codes.New("CONFLICT", "เลือกวิธีรับเอกสารก่อนจ่ายเงิน")
 		}
 		var quote pricing.Quote
 		if err := json.Unmarshal(quoteRaw, &quote); err != nil {
@@ -660,10 +681,10 @@ func ChooseReceive(ctx context.Context, p *ChooseReceiveParams) (*Order, error) 
 		err := pgctx.QueryRow(txctx, `
 			update orders
 			set receive = $1
-			where token = $2 and status in ($3, $4, $5, $6)
+			where token = $2 and status in ($3, $4, $5, $6, $7)
 			returning id`,
 			receiveJSON, token,
-			StatusSlipReview, StatusSlipRejected, StatusPrinting, StatusReady,
+			StatusAwaitingPayment, StatusSlipReview, StatusSlipRejected, StatusPrinting, StatusReady,
 		).Scan(&orderID)
 		if errors.Is(err, sql.ErrNoRows) {
 			var exists bool
@@ -677,6 +698,13 @@ func ChooseReceive(ctx context.Context, p *ChooseReceiveParams) (*Order, error) 
 		}
 		if err != nil {
 			return err
+		}
+		purged, err := hasPurgedFiles(txctx, orderID)
+		if err != nil {
+			return err
+		}
+		if purged {
+			return errFilesPurged
 		}
 		_, err = pgctx.Exec(txctx, `
 			insert into order_events (order_id, at, type, note)
@@ -775,12 +803,13 @@ func List(ctx context.Context, p *ListParams) (*ListResult, error) {
 		b.Columns("id")
 		b.From("orders")
 		b.Where(func(c pgstmt.Cond) {
-			// Answered requests that never get paid drop off after two days.
+			// Unpaid orders show up once the customer has chosen how to receive them,
+			// or asked for a discount. Ones that never get paid drop off after two days.
 			c.Raw(`(
 				status <> 'awaiting_payment'
 				or discount = 'requested'
 				or (
-					discount is not null
+					(discount is not null or coalesce(receive <> 'null'::jsonb, false))
 					and created_at > now() - interval '2 days'
 					and not exists (select 1 from order_files f where f.order_id = orders.id and f.purged_at is not null)
 				)
@@ -1376,7 +1405,7 @@ func loadOrdersByIDs(ctx context.Context, ids []string) ([]Order, error) {
 	}
 
 	fileRows, err := pgctx.Query(ctx, `
-		select order_id, id, name, pages, jobs, purged_at
+		select order_id, id, name, pages, jobs, staple, purged_at
 		from order_files
 		where order_id = any($1)
 		order by order_id, sort_order asc`,
@@ -1392,7 +1421,7 @@ func loadOrdersByIDs(ctx context.Context, ids []string) ([]Order, error) {
 		var pf PrintFile
 		var jobsRaw []byte
 		var purgedAt sql.NullTime
-		if err := fileRows.Scan(&orderID, &pf.ID, &pf.Name, &pf.Pages, &jobsRaw, &purgedAt); err != nil {
+		if err := fileRows.Scan(&orderID, &pf.ID, &pf.Name, &pf.Pages, &jobsRaw, &pf.Staple, &purgedAt); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(jobsRaw, &pf.Jobs); err != nil {

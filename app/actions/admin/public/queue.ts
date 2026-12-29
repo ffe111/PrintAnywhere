@@ -2,7 +2,7 @@
 
 import type { Order, OrderEvent, OrderStatus } from '../../../shared/order.ts'
 
-export type Stage = 'slip' | 'print' | 'handover' | 'discount' | 'customer' | 'done'
+export type Stage = 'slip' | 'print' | 'handover' | 'discount' | 'unpaid' | 'customer' | 'done'
 
 /** กลุ่มที่ร้านต้องลงมือทำ เรียงตามลำดับที่ควรทำ งานที่จ่ายแล้วมาก่อนคนที่ยังต่อราคา */
 export const WORK_STAGES = ['slip', 'print', 'handover', 'discount'] as const
@@ -12,6 +12,7 @@ export const STAGE_LABELS: Record<Stage, string> = {
   print: 'ต้องปริ้น',
   handover: 'ส่งมอบ',
   discount: 'ขอส่วนลด',
+  unpaid: 'รอจ่าย',
   customer: 'รอลูกค้า',
   done: 'เสร็จแล้ว',
 }
@@ -47,7 +48,7 @@ export function searchOrders(orders: Order[], input: string): Order[] {
 export function stageOf(order: Order): Stage {
   switch (order.status) {
     case 'awaiting_payment':
-      return order.discount === 'requested' ? 'discount' : 'customer'
+      return order.discount === 'requested' ? 'discount' : 'unpaid'
     case 'slip_review':
       return 'slip'
     case 'printing':
@@ -72,6 +73,13 @@ const ENTERED_BY: Record<OrderStatus, OrderEvent['type'][]> = {
   ready: ['printed', 'receive_chosen'],
   delivering: ['rider_called'],
   done: ['completed'],
+}
+
+/** ออเดอร์ที่ต้องเคาะเรียกพนักงาน: ลูกค้าส่งงานมาให้ตอบ หรือออเดอร์ใหม่ที่รอจ่าย */
+export function isNews(order: Order, known: Order | undefined): boolean {
+  let stage = stageOf(order)
+  if (stage === 'unpaid') return !known
+  return (stage === 'slip' || stage === 'discount') && (!known || stageOf(known) !== stage)
 }
 
 export function waitedMinutes(order: Order, now: number): number {

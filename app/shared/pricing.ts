@@ -11,6 +11,8 @@ export interface PrintJob {
   color: Color
   sides: 1 | 2
   copies: number
+  /** มีเฉพาะโฟโต้ A4 ออเดอร์ก่อนมีตัวเลือกนี้จะไม่มีค่า */
+  borderless?: boolean
 }
 
 export const RATE_LABELS = {

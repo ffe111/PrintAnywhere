@@ -81,6 +81,7 @@ function createFakeGoBackend() {
           name: file.name,
           pages: settings[i].length,
           jobs: toJobs(settings[i]),
+          staple: (JSON.parse(String(form.get('staple'))) as boolean[])[i],
         }))
         let order: Order = {
           id: `PA-${seq++}`,
@@ -112,6 +113,7 @@ function createFakeGoBackend() {
         let seenTotal = form.get('total')
         if (seenTotal && Number(seenTotal) !== order.quote.total) return fail('CONFLICT', 'ร้านปรับราคาให้แล้ว')
         if (!canSubmitSlip(order.status)) return fail('CONFLICT', 'ออเดอร์นี้ส่งสลิปไปแล้ว')
+        if (!order.receive) return fail('CONFLICT', 'เลือกวิธีรับเอกสารก่อนจ่ายเงิน')
         if (order.status === 'awaiting_payment') {
           orders = [order, ...orders.filter((other) => other !== order)]
         }
@@ -220,7 +222,7 @@ async function placeOrder() {
   return (await response.json()) as { token: string }
 }
 
-function submitSlip(token: string, slip?: File) {
+async function submitSlip(token: string, slip?: File) {
   let form = new FormData()
   form.set('slip', slip ?? photo('slip.jpg'))
   return send(routes.orderApi.slip.href({ token }), 'POST', form)
@@ -237,9 +239,18 @@ async function adminPost(href: string, body: unknown) {
   })
 }
 
+/** เลือกรับที่ร้านแล้วจ่าย */
+async function pay(token: string) {
+  assert.equal((await chooseReceive(token, { method: 'pickup' })).status, 200)
+  assert.equal((await submitSlip(token)).status, 200)
+}
+
 function chooseReceive(token: string, body: unknown) {
   return send(routes.orderApi.receive.href({ token }), 'PUT', JSON.stringify(body))
 }
+
+/** QR พร้อมเพย์สมมติ เบอร์ 000-000-0000 */
+const TEST_QR = '00020101021129370016A0000006770101110113006600000000053037645802TH630456EA'
 
 describe('customer order API', () => {
   let backend: ReturnType<typeof createFakeGoBackend>
@@ -255,7 +266,7 @@ describe('customer order API', () => {
     else process.env.BACKEND_URL = ORIGINAL_BACKEND_URL
   })
 
-  it('keeps an unpaid order away from the shop until a slip arrives', async () => {
+  it('takes a slip only after the customer chooses how to receive the order', async () => {
     let { token } = await placeOrder()
     let order = backend.getByToken(token)!
     assert.equal(order.status, 'awaiting_payment')
@@ -263,7 +274,8 @@ describe('customer order API', () => {
     assert.ok(order.quote.total >= 50)
     assert.ok(!backend.listPaid().some((other) => other.id === order.id))
 
-    assert.equal((await submitSlip(token)).status, 200)
+    assert.equal((await submitSlip(token)).status, 409)
+    await pay(token)
     assert.equal(backend.listPaid()[0].id, order.id)
     assert.equal((await submitSlip(token)).status, 409)
   })
@@ -293,6 +305,19 @@ describe('customer order API', () => {
       send(routes.orderApi.create.href(), 'POST', orderForm([makePdf(7)], [Array(pages).fill(PAGE)]))
     assert.equal((await create(1)).status, 400)
     assert.equal((await create(7)).status, 201)
+  })
+
+  it('passes the staple choice of each file to the shop', async () => {
+    let create = (staple?: string) => {
+      let form = orderForm([photo('a.jpg'), photo('b.jpg')], [[PAGE], [PAGE]])
+      if (staple) form.set('staple', staple)
+      return send(routes.orderApi.create.href(), 'POST', form)
+    }
+    let stapled = async (response: Response) =>
+      backend.getByToken(((await response.json()) as { token: string }).token)!.files.map((file) => file.staple)
+    assert.deepEqual(await stapled(await create('[false,true]')), [false, true])
+    assert.deepEqual(await stapled(await create()), [false, false])
+    for (let bad of ['[true]', '["yes",true]', 'nope']) assert.equal((await create(bad)).status, 400)
   })
 
   it('rejects unusable input', async () => {
@@ -330,16 +355,41 @@ describe('customer order API', () => {
     assert.equal((await submitSlip('unknown')).status, 404)
   })
 
-  it('accepts a receive method only after payment', async () => {
+  it('lets the customer change the receive method after paying', async () => {
     let { token } = await placeOrder()
-    assert.equal((await chooseReceive(token, { method: 'pickup' })).status, 409)
-    await submitSlip(token)
-    assert.equal((await chooseReceive(token, { method: 'pickup' })).status, 200)
+    await pay(token)
+    assert.equal((await chooseReceive(token, { method: 'grab', booking: 'customer' })).status, 200)
+  })
+
+  it('serves a payment QR for the current total, only while the order can be paid', async () => {
+    let get = (token: string) =>
+      router.fetch(new URL(routes.orderApi.paymentQr.href({ token }), 'http://localhost'))
+    let { token } = await placeOrder()
+    let { PAYMENT_QR } = process.env
+    try {
+      delete process.env.PAYMENT_QR
+      assert.equal((await get(token)).status, 404)
+      process.env.PAYMENT_QR = TEST_QR
+      assert.equal((await get('unknown')).status, 404)
+      assert.equal((await get(token)).status, 409)
+      await chooseReceive(token, { method: 'pickup' })
+      let response = await get(token)
+      assert.equal(response.status, 200)
+      assert.equal(response.headers.get('Content-Type'), 'image/png')
+      assert.equal(response.headers.get('Cache-Control'), 'no-store')
+      backend.getByToken(token)!.discount = 'requested'
+      assert.equal((await get(token)).status, 409)
+      backend.getByToken(token)!.discount = null
+      await submitSlip(token)
+      assert.equal((await get(token)).status, 409)
+    } finally {
+      if (PAYMENT_QR === undefined) delete process.env.PAYMENT_QR
+      else process.env.PAYMENT_QR = PAYMENT_QR
+    }
   })
 
   it('needs full recipient details only when the shop books the rider', async () => {
     let { token } = await placeOrder()
-    await submitSlip(token)
     let details = { method: 'grab', booking: 'shop', name: 'ผู้รับ', phone: '0812345678', address: 'บ้าน' }
     for (let missing of [{ booking: '' }, { name: ' ' }, { phone: '12' }, { address: '' }]) {
       assert.equal((await chooseReceive(token, { ...details, ...missing })).status, 400)
@@ -403,7 +453,7 @@ describe('customer order API', () => {
       ['shop', 'delivering'],
     ]) {
       let { token } = await placeOrder()
-      await submitSlip(token)
+      await pay(token)
       let { id } = backend.getByToken(token)!
       let details = { name: 'ผู้รับ', phone: '0812345678', address: 'บ้าน' }
       await chooseReceive(token, { method: 'grab', booking, ...details })
@@ -424,8 +474,11 @@ describe('customer order API', () => {
 
   it('does not hand over a printed order before the customer chooses', async () => {
     let { token } = await placeOrder()
-    await submitSlip(token)
-    let { id } = backend.getByToken(token)!
+    await pay(token)
+    // ออเดอร์ที่จ่ายก่อนมีกติกานี้ อาจยังไม่ได้เลือกวิธีรับ
+    let paid = backend.getByToken(token)!
+    paid.receive = null
+    let { id } = paid
 
     assert.equal((await adminPost(routes.adminApi.reviewSlip.href({ orderId: id }), { approved: true })).status, 200)
     assert.equal((await adminPost(routes.adminApi.advance.href({ orderId: id }), { from: 'printing' })).status, 200)

@@ -226,6 +226,7 @@ export const backend = {
     phone: string
     files: File[]
     settings: PageSettings[][]
+    staple: boolean[]
     askDiscount: boolean
     signal?: AbortSignal
   }) {
@@ -233,6 +234,7 @@ export const backend = {
     form.set('name', input.name)
     form.set('phone', input.phone)
     form.set('settings', JSON.stringify(input.settings))
+    form.set('staple', JSON.stringify(input.staple))
     if (input.askDiscount) form.set('askDiscount', 'true')
     for (let file of input.files) form.append('files', file, file.name)
     return callGo<{ token: string }>('/order.create', { body: form, signal: input.signal })

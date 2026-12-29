@@ -4,6 +4,7 @@ import type { Order } from '../../../shared/order.ts'
 import { formatBaht } from '../../../shared/pricing.ts'
 import { lineMessageUrl, SHOP } from '../../../shared/shop.ts'
 import { CopyButton } from '../../public/copy-button.tsx'
+import { copyText } from '../../public/copy-text.ts'
 
 /**
  * ส่งลูกค้าไปคุยราคาใน LINE พร้อมข้อความที่มีเลขออเดอร์
@@ -42,13 +43,7 @@ export function LineChat(handle: Handle<{ order: Order }>) {
           rel="noreferrer"
           mix={on('click', async () => {
             if (phone) return
-            try {
-              await navigator.clipboard.writeText(message)
-            } catch {
-              // ยังคัดลอกเองได้จากปุ่มใต้ข้อความ
-              return
-            }
-            copied = true
+            copied = await copyText(message)
             handle.update()
           })}
         >

@@ -40,6 +40,8 @@ type PageSettings struct {
 	Color  string `json:"color"`
 	Sides  int    `json:"sides"`
 	Copies int    `json:"copies"`
+	// Borderless fills the whole sheet. Only A4 photo paper offers it.
+	Borderless bool `json:"borderless"`
 }
 
 type Sheet struct {
@@ -50,6 +52,7 @@ type Sheet struct {
 	Front      int    `json:"front"`
 	Back       *int   `json:"back"`
 	MixedColor bool   `json:"mixedColor"`
+	Borderless bool   `json:"borderless"`
 }
 
 type PrintJob struct {
@@ -59,6 +62,8 @@ type PrintJob struct {
 	Color     string `json:"color"`
 	Sides     int    `json:"sides"`
 	Copies    int    `json:"copies"`
+	// Borderless is set only for A4 photo paper, and missing on orders placed before the choice existed.
+	Borderless *bool `json:"borderless,omitempty"`
 }
 
 type BulkTier struct {
@@ -139,6 +144,7 @@ func EffectiveSettings(s PageSettings) PageSettings {
 		s.Color = ColorColor
 		s.Sides = 1
 	}
+	s.Borderless = s.Borderless && s.Paper == PaperPhotoA4
 	return s
 }
 
@@ -169,6 +175,7 @@ func ToSheets(pages []PageSettings) []Sheet {
 			Front:      i + 1 - boolToInt(back != nil),
 			Back:       back,
 			MixedColor: mixedColor,
+			Borderless: front.Borderless,
 		})
 	}
 	return sheets
@@ -188,7 +195,7 @@ func ToJobs(pages []PageSettings) []PrintJob {
 		idx := -1
 		for i := len(groups) - 1; i >= 0; i-- {
 			c := groups[i].sheet
-			if c.Paper == sheet.Paper && c.Color == sheet.Color && c.Sides == sheet.Sides && c.Copies == sheet.Copies {
+			if c.Paper == sheet.Paper && c.Color == sheet.Color && c.Sides == sheet.Sides && c.Copies == sheet.Copies && c.Borderless == sheet.Borderless {
 				idx = i
 				break
 			}
@@ -203,14 +210,19 @@ func ToJobs(pages []PageSettings) []PrintJob {
 
 	jobs := make([]PrintJob, 0, len(groups))
 	for _, g := range groups {
-		jobs = append(jobs, PrintJob{
+		job := PrintJob{
 			PageRange: formatRange(g.pages),
 			PageCount: len(g.pages),
 			Paper:     g.sheet.Paper,
 			Color:     g.sheet.Color,
 			Sides:     g.sheet.Sides,
 			Copies:    g.sheet.Copies,
-		})
+		}
+		if g.sheet.Paper == PaperPhotoA4 {
+			borderless := g.sheet.Borderless
+			job.Borderless = &borderless
+		}
+		jobs = append(jobs, job)
 	}
 	return jobs
 }

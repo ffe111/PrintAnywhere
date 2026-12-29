@@ -46,12 +46,13 @@ export function PagePreview(
   })
 
   return () => {
-    let { paper, color } = effectiveSettings(handle.props.settings)
+    let { paper, color, borderless } = effectiveSettings(handle.props.settings)
     return (
       <span
         class="paper"
         data-paper={paper}
         data-color={color}
+        data-border={borderless === undefined ? undefined : borderless ? 'none' : 'white'}
         data-landscape={landscape ? 'true' : undefined}
         data-state={state}
       >

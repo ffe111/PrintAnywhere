@@ -1,9 +1,12 @@
+const STREET_ADDRESS = '2/269 ซอยพหลโยธิน 40 แยก 4-12 แขวงเสนานิคม'
+
 export const SHOP = {
   name: 'ถ่ายเอกสารด่วนจี๋ สาขา 3',
   /** ที่อยู่เว็บจริง ใช้กับ canonical และการแชร์ลิงก์ เปลี่ยนโดเมนต้องแก้ robots.txt และ sitemap.xml ด้วย */
   siteUrl: 'https://xnxxprinter.duckdns.org',
-  address: 'ซอยพหลโยธิน 40 แยก 4',
-  fullAddress: '2/269 ซอยพหลโยธิน 40 แยก 4 แขวงเสนานิคม เขตจตุจักร กรุงเทพฯ 10900',
+  address: 'ซอยพหลโยธิน 40 แยก 4-12',
+  streetAddress: STREET_ADDRESS,
+  fullAddress: `${STREET_ADDRESS} เขตจตุจักร กรุงเทพฯ 10900`,
   /** หมุดของร้านใน Google Maps */
   mapUrl: 'https://maps.google.com/?cid=16890344599752281239',
   mapEmbedUrl: 'https://maps.google.com/maps?cid=16890344599752281239&hl=th&z=17&output=embed',

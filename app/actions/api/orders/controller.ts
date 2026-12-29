@@ -11,9 +11,11 @@ import {
 import { createController } from 'remix/router'
 
 import { backend } from '../../../data/backend.ts'
+import { getPayment, renderPaymentQr } from '../../../data/payment.ts'
 import { routes } from '../../../routes.ts'
 import { detectFileType } from '../../../shared/file-type.ts'
 import {
+  canPay,
   MAX_COPIES,
   MAX_FILE_MB,
   MAX_FILES,
@@ -50,6 +52,9 @@ export default createController(routes.orderApi, {
         return failure('ข้อมูลไฟล์ไม่ครบ ลองสั่งใหม่อีกครั้ง', 400)
       }
 
+      let staple = parseStaple(form.get('staple'), uploads.length)
+      if (!staple) return failure('ข้อมูลไฟล์ไม่ครบ ลองสั่งใหม่อีกครั้ง', 400)
+
       for (let [index, file] of uploads.entries()) {
         let pages = await countPages(file)
         if (pages === null) return failure(`เปิดไฟล์ ${file.name} ไม่ได้`, 400)
@@ -65,6 +70,7 @@ export default createController(routes.orderApi, {
             phone,
             files: uploads,
             settings,
+            staple,
             askDiscount: form.get('askDiscount') === 'true',
             signal: context.request.signal,
           }),
@@ -76,6 +82,18 @@ export default createController(routes.orderApi, {
       return respond(async () => {
         let order = await backend.getOrderByToken(context.params.token, context.request.signal)
         return order ?? failure('ไม่พบออเดอร์นี้', 404)
+      })
+    },
+
+    /** ยอดมาจากออเดอร์ในฐานข้อมูลเสมอ */
+    paymentQr(context) {
+      return respond(async () => {
+        let order = await backend.getOrderByToken(context.params.token, context.request.signal)
+        if (!order || !getPayment()) return failure('ไม่พบ QR จ่ายเงิน', 404)
+        if (!canPay(order)) return failure('ออเดอร์นี้ยังไม่ถึงขั้นจ่ายเงิน หรือจ่ายไปแล้ว', 409)
+        return new Response(new Uint8Array(await renderPaymentQr(order.quote.total)), {
+          headers: { 'Cache-Control': 'no-store', 'Content-Type': 'image/png' },
+        })
       })
     },
 
@@ -143,6 +161,21 @@ async function readForm(request: Request, maxFiles: number, maxFileMb: number, m
   }
 }
 
+/** ค่าเดียวต่อไฟล์ เรียงตามลำดับไฟล์ ไม่ส่งมาคือไม่เย็บ */
+function parseStaple(input: FormDataEntryValue | null, files: number): boolean[] | null {
+  if (input === null) return Array(files).fill(false)
+  try {
+    let flags: unknown = JSON.parse(String(input))
+    return Array.isArray(flags) &&
+      flags.length === files &&
+      flags.every((flag) => typeof flag === 'boolean')
+      ? flags
+      : null
+  } catch {
+    return null
+  }
+}
+
 function parseSettings(input: FormDataEntryValue | null): PageSettings[][] | null {
   if (typeof input !== 'string') return null
   let files: unknown
@@ -158,7 +191,7 @@ function parseSettings(input: FormDataEntryValue | null): PageSettings[][] | nul
     if (!Array.isArray(pages) || pages.length === 0) return null
     let file: PageSettings[] = []
     for (let page of pages) {
-      let { paper, color, sides, copies } = page ?? {}
+      let { paper, color, sides, copies, borderless } = page ?? {}
       let valid =
         typeof paper === 'string' &&
         Object.hasOwn(PAPER_LABELS, paper) &&
@@ -166,9 +199,10 @@ function parseSettings(input: FormDataEntryValue | null): PageSettings[][] | nul
         (sides === 1 || sides === 2) &&
         Number.isInteger(copies) &&
         copies >= 1 &&
-        copies <= MAX_COPIES
+        copies <= MAX_COPIES &&
+        (borderless === undefined || typeof borderless === 'boolean')
       if (!valid) return null
-      file.push({ paper: paper as PageSettings['paper'], color, sides, copies })
+      file.push({ paper: paper as PageSettings['paper'], color, sides, copies, borderless })
     }
     parsed.push(file)
   }

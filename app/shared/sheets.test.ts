@@ -2,7 +2,7 @@ import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
 import { DEFAULT_PRICES, quote, sheetCount } from './pricing.ts'
-import { toJobs, toSheets, type PageSettings } from './sheets.ts'
+import { canStaple, toJobs, toSheets, type PageSettings } from './sheets.ts'
 
 const DAY = new Date('2026-12-25T12:00:00+07:00')
 
@@ -55,6 +55,23 @@ describe('toJobs', () => {
 
   it('always prints photo paper in color on one side', () => {
     assert.deepEqual(summary(pages(2, { paper: 'photo-a4', sides: 2 })), ['1-2 photo-a4 color 1 x1'])
+  })
+
+  it('keeps bordered and borderless A4 photos apart, at the same price', () => {
+    let jobs = toJobs(pages(3, { paper: 'photo-a4' }, { 2: { borderless: true } }))
+    assert.deepEqual(jobs.map((job) => [job.pageRange, job.borderless]), [['1, 3', false], ['2', true]])
+    assert.equal(quote(jobs, DEFAULT_PRICES, DAY).total, 60)
+    // ตัวเลือกนี้ไม่มีผลกับกระดาษอื่น
+    assert.ok(!('borderless' in toJobs(pages(1, { borderless: true }))[0]))
+    assert.ok(!('borderless' in toJobs(pages(1, { paper: 'photo-4r', borderless: true }))[0]))
+  })
+
+  it('staples only when a copy has at least two plain sheets', () => {
+    assert.ok(canStaple(pages(2)))
+    assert.ok(!canStaple(pages(1, { copies: 5 })))
+    assert.ok(!canStaple(pages(2, { sides: 2 })))
+    assert.ok(canStaple(pages(3, { sides: 2 })))
+    assert.ok(!canStaple(pages(4, { paper: 'photo-a4' })))
   })
 
   it('matches the sheet count that pricing uses', () => {

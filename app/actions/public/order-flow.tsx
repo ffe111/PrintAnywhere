@@ -2,6 +2,7 @@ import { clientEntry, on, ref, type Handle } from 'remix/component'
 
 import { routes } from '../../routes.ts'
 import {
+  describeBorder,
   describeJob,
   MAX_COPIES,
   MAX_FILE_MB,
@@ -10,7 +11,7 @@ import {
   PAPER_LABELS,
 } from '../../shared/order.ts'
 import { formatBaht, quote, sheetCount, type Paper, type PriceTable } from '../../shared/pricing.ts'
-import { effectiveSettings, isPhoto, toJobs, toSheets, type PageSettings } from '../../shared/sheets.ts'
+import { canStaple, effectiveSettings, isPhoto, toJobs, toSheets, type PageSettings } from '../../shared/sheets.ts'
 import { SHOP } from '../../shared/shop.ts'
 import { uploadForm } from './api.ts'
 import { AskDiscount } from './ask-discount.tsx'
@@ -31,6 +32,7 @@ interface UploadedFile {
   document: PrintDocument
   /** การตั้งค่าของแต่ละหน้า */
   pages: PageSettings[]
+  staple: boolean
 }
 
 export const OrderFlow = clientEntry(
@@ -92,6 +94,7 @@ export const OrderFlow = clientEntry(
             file,
             document,
             pages: Array.from({ length: document.pageCount }, () => ({ ...printChoice })),
+            staple: false,
           })
         } catch (error) {
           rejected.push({
@@ -141,6 +144,7 @@ export const OrderFlow = clientEntry(
       if (sending !== null) return
       let data = new FormData(form)
       data.set('settings', JSON.stringify(files.map((file) => file.pages)))
+      data.set('staple', JSON.stringify(files.map(isStapled)))
       if (askDiscount) data.set('askDiscount', 'true')
       for (let { file } of files) data.append('files', file)
 
@@ -227,6 +231,19 @@ export const OrderFlow = clientEntry(
               ลบ<span class="visually-hidden"> {file.file.name}</span>
             </button>
           </header>
+          {canStaple(file.pages) && (
+            <label class="staple">
+              <input
+                type="checkbox"
+                checked={file.staple}
+                mix={on('change', (event) => {
+                  file.staple = event.currentTarget.checked
+                  handle.update()
+                })}
+              />
+              เย็บมุมไฟล์นี้ให้ด้วย
+            </label>
+          )}
           {mixed.length > 0 && (
             <p class="sheet-note">
               หน้า {mixed.map((sheet) => `${sheet.front}-${sheet.back}`).join(', ')}{' '}
@@ -235,7 +252,7 @@ export const OrderFlow = clientEntry(
           )}
           <ol class="pages">
             {file.pages.map((page, index) => {
-              let { paper, color, sides, copies } = effectiveSettings(page)
+              let { paper, color, sides, copies, borderless } = effectiveSettings(page)
               let isSelected = selected.has(page)
               return (
                 <li key={index}>
@@ -258,6 +275,7 @@ export const OrderFlow = clientEntry(
                       <span>
                         {PAPER_LABELS[paper]}
                         {!isPhoto(paper) && (color === 'bw' ? ' ขาวดำ' : ' สี')}
+                        {borderless !== undefined && ` ${describeBorder(borderless)}`}
                         {sides === 2 && ' หน้า-หลัง'}
                         {copies > 1 && ` x${copies}`}
                       </span>
@@ -295,6 +313,7 @@ export const OrderFlow = clientEntry(
       let sides = common('sides')
       let copies = common('copies')
       let allPhoto = pages.every((page) => isPhoto(page.paper))
+      let photoA4 = pages.filter((page) => page.paper === 'photo-a4')
       let changeCopies = (step: number) => {
         copiesDraft = null
         for (let page of pages) page.copies = clampCopies(page.copies + step)
@@ -344,7 +363,29 @@ export const OrderFlow = clientEntry(
           </p>
 
           {allPhoto ? (
-            <p class="settings-note">กระดาษโฟโต้พิมพ์สีหน้าเดียว</p>
+            <>
+              {photoA4.length > 0 && (
+                <fieldset>
+                  <legend>ขอบรูป</legend>
+                  {[false, true].map((id) => (
+                    <label key={String(id)} class="choice">
+                      <input
+                        type="radio"
+                        name="order-border"
+                        checked={photoA4.every((page) => (page.borderless ?? false) === id)}
+                        mix={on('change', () => apply({ borderless: id }))}
+                      />
+                      <span>{describeBorder(id)}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              <p class="settings-note">
+                กระดาษโฟโต้พิมพ์สีหน้าเดียว
+                {photoA4.some((page) => page.borderless) &&
+                  ' แบบไม่มีขอบจะขยายรูปเต็มแผ่น ริมรูปอาจถูกตัด'}
+              </p>
+            </>
           ) : (
             <>
               <fieldset>
@@ -503,6 +544,7 @@ export const OrderFlow = clientEntry(
                               <b>{sheetCount(job)} แผ่น</b>
                             </li>
                           ))}
+                          {isStapled(file) && <li>เย็บมุมทีละชุด</li>}
                         </ul>
                       </section>
                     ))}
@@ -684,8 +726,8 @@ export const OrderFlow = clientEntry(
           </label>
           <p>
             {askDiscount
-              ? 'ขั้นต่อไปคือคุยราคากับร้านใน LINE ยังไม่ต้องจ่ายเงิน ถ้าไม่อยากรอ จ่ายราคาปกติได้ตลอด'
-              : 'ร้านใช้ติดต่อเรื่องงานนี้ ขั้นต่อไปคือสแกนจ่ายและแนบสลิป แล้วค่อยเลือกวิธีรับเอกสาร'}
+              ? 'ขั้นต่อไปคือเลือกวิธีรับเอกสาร แล้วคุยราคากับร้านใน LINE ยังไม่ต้องจ่ายเงิน ถ้าไม่อยากรอ จ่ายราคาปกติได้ตลอด'
+              : 'ร้านใช้ติดต่อเรื่องงานนี้ ขั้นต่อไปคือเลือกวิธีรับเอกสาร แล้วสแกนจ่ายและแนบสลิป'}
           </p>
           {sending !== null && <KrudProgress percent={sending} label="ส่งไฟล์ให้ร้าน" />}
           {sendError && (
@@ -738,6 +780,11 @@ export const OrderFlow = clientEntry(
     }
   },
 )
+
+/** ติ๊กไว้แล้วแต่เปลี่ยนการตั้งค่าจนเหลือแผ่นเดียว ก็ไม่ต้องเย็บ */
+function isStapled(file: UploadedFile): boolean {
+  return file.staple && canStaple(file.pages)
+}
 
 function clampCopies(value: number): number {
   return Math.min(MAX_COPIES, Math.max(1, value))

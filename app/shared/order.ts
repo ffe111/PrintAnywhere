@@ -10,7 +10,7 @@ export const MAX_SLIP_MB = 10
 export const MAX_COPIES = 999
 
 export type OrderStatus =
-  /** ยังไม่แนบสลิป ร้านเห็นเฉพาะออเดอร์ที่ขอส่วนลด */
+  /** ยังไม่แนบสลิป ร้านเห็นเมื่อลูกค้าเลือกวิธีรับหรือขอส่วนลดแล้ว */
   | 'awaiting_payment'
   | 'slip_review'
   | 'slip_rejected'
@@ -44,6 +44,8 @@ export interface PrintFile {
   pages: number
   /** ไฟล์เดียวมีหลายรายการได้ เมื่อลูกค้าตั้งค่าทีละใบ */
   jobs: PrintJob[]
+  /** ลูกค้าขอให้เย็บมุมทีละชุด */
+  staple?: boolean
   purgedAt?: string
 }
 
@@ -76,7 +78,7 @@ export interface Order {
   createdAt: string
   status: OrderStatus
   customer: { name: string; phone: string }
-  /** null จนกว่าลูกค้าจะเลือกหลังจ่ายเงิน */
+  /** null จนกว่าลูกค้าจะเลือก ต้องเลือกก่อนจ่ายเงิน */
   receive: Receive | null
   files: PrintFile[]
   /** ราคา ณ เวลาที่สั่ง ไม่เปลี่ยนตามการแก้ราคาภายหลัง */
@@ -104,13 +106,28 @@ export const PAPER_LABELS: Record<Paper, string> = {
   'photo-a4': 'โฟโต้ A4',
 }
 
-/** ลูกค้าเลือกหรือเปลี่ยนวิธีรับได้หลังแนบสลิป จนกว่าร้านจะส่งมอบงาน */
+/** ลูกค้าเลือกหรือเปลี่ยนวิธีรับได้จนกว่าร้านจะส่งมอบงาน */
 export function canChooseReceive(status: OrderStatus): boolean {
-  return ['slip_review', 'slip_rejected', 'printing', 'ready'].includes(status)
+  return ['awaiting_payment', 'slip_review', 'slip_rejected', 'printing', 'ready'].includes(status)
 }
 
 export function canSubmitSlip(status: OrderStatus): boolean {
   return status === 'awaiting_payment' || status === 'slip_rejected'
+}
+
+/** ต้องเลือกวิธีรับก่อน จึงจะจ่ายเงินได้ */
+export function needsReceive(order: Order): boolean {
+  return canSubmitSlip(order.status) && !order.receive
+}
+
+/** ถึงขั้นสแกน QR และแนบสลิปแล้ว */
+export function canPay(order: Order): boolean {
+  return (
+    canSubmitSlip(order.status) &&
+    !needsReceive(order) &&
+    !isPricePending(order) &&
+    !isOrderExpired(order)
+  )
 }
 
 /** รอร้านตอบเรื่องราคา ลูกค้ายังไม่ต้องจ่าย */
@@ -126,12 +143,17 @@ export function describeJob(job: PrintJob): string {
   let photo = isPhoto(job.paper)
   return [
     PAPER_LABELS[job.paper],
+    describeBorder(job.borderless),
     !photo && (job.color === 'bw' ? 'ขาวดำ' : 'สี'),
     !photo && (job.sides === 1 ? 'หน้าเดียว' : 'หน้า-หลัง'),
     `${job.copies}\u00a0ชุด`,
   ]
     .filter(Boolean)
     .join(' · ')
+}
+
+export function describeBorder(borderless: boolean | undefined): string {
+  return borderless === undefined ? '' : borderless ? 'ไม่มีขอบ' : 'มีขอบ'
 }
 
 export function describeReceive(receive: Receive): string {

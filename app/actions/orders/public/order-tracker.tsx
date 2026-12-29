@@ -7,6 +7,7 @@ import {
   describeJob,
   isOrderExpired,
   isPricePending,
+  needsReceive,
   MAX_SLIP_MB,
   RECEIVE_LABELS,
   type Order,
@@ -18,7 +19,6 @@ import { formatBaht, sheetCount } from '../../../shared/pricing.ts'
 import { SHOP } from '../../../shared/shop.ts'
 import { callApi, uploadForm } from '../../public/api.ts'
 import { AskDiscount } from '../../public/ask-discount.tsx'
-import { CopyButton } from '../../public/copy-button.tsx'
 import { KrudProgress } from '../../public/krud.tsx'
 import { NightMate, type Mood } from '../../public/night-mate.tsx'
 import { QuoteTable, ReceiptHead } from '../../public/receipt.tsx'
@@ -26,21 +26,24 @@ import { RiderLogo } from '../../public/rider-logo.tsx'
 import { bangkokMinutes, skyAt } from '../../public/sky.ts'
 import { playStamp } from '../../public/sound.ts'
 import { Backdrop, Rider, ShopFront } from '../../public/street-art.tsx'
+import { alertCustomer, isNewsForCustomer } from './alerts.ts'
+import { KeepLink } from './keep-link.tsx'
 import { LineChat } from './line-chat.tsx'
+import { OrderAlert } from './order-alert.tsx'
 import { SampleQr } from './sample-qr.tsx'
 import { ShopLocation } from './shop-location.tsx'
 
 const POLL_MS = 5000
 const STAMP_MS = 1800
-const STEPS = ['จ่ายเงิน', 'ตรวจสลิป', 'ปริ้น', 'รับงาน']
+const STEPS = ['วิธีรับ', 'จ่ายเงิน', 'ตรวจสลิป', 'ปริ้น', 'รับงาน']
 const STEP_OF: Record<OrderStatus, number> = {
-  awaiting_payment: 0,
-  slip_rejected: 0,
-  slip_review: 1,
-  printing: 2,
-  ready: 3,
-  delivering: 3,
-  done: 4,
+  awaiting_payment: 1,
+  slip_rejected: 1,
+  slip_review: 2,
+  printing: 3,
+  ready: 4,
+  delivering: 4,
+  done: 5,
 }
 const METHODS: { id: Receive['method']; detail: string }[] = [
   { id: 'pickup', detail: 'มารับเองที่ร้าน เปิด 24 ชม.' },
@@ -50,7 +53,14 @@ const METHODS: { id: Receive['method']; detail: string }[] = [
 
 export const OrderTracker = clientEntry(
   import.meta.url,
-  function OrderTracker(handle: Handle<{ initialOrder: Order; nightMinimum: number; now: string }>) {
+  function OrderTracker(
+    handle: Handle<{
+      initialOrder: Order
+      nightMinimum: number
+      now: string
+      payment: { name: string } | null
+    }>,
+  ) {
     let order = handle.props.initialOrder
     let params = { token: order.token }
     let busy = false
@@ -66,22 +76,36 @@ export const OrderTracker = clientEntry(
     let sky = skyAt(bangkokMinutes(new Date(handle.props.now)))
 
     handle.queueTask(() => {
-      let timer = setInterval(async () => {
-        if (busy || order.status === 'done' || isOrderExpired(order)) return
-        try {
-          let latest = await callApi<Order>(routes.orderApi.show.href(params), {
-            signal: handle.signal,
-          })
-          // ลูกค้าเพิ่งส่งข้อมูลระหว่างรอ ผลนี้จึงเก่าไปแล้ว
-          if (busy || latest.events.length < order.events.length) return
-          order = latest
-          handle.update()
-        } catch {
-          // ลองใหม่รอบถัดไป
-        }
-      }, POLL_MS)
+      let timer = setInterval(refresh, POLL_MS)
       handle.signal.addEventListener('abort', () => clearInterval(timer))
+      // มือถือหยุดหน้าเว็บตอนสลับแอป กลับมาแล้วดูสถานะทันที
+      document.addEventListener(
+        'visibilitychange',
+        () => {
+          if (!document.hidden) void refresh()
+        },
+        { signal: handle.signal },
+      )
     })
+
+    async function refresh() {
+      if (busy || order.status === 'done' || isOrderExpired(order)) return
+      try {
+        let latest = await callApi<Order>(routes.orderApi.show.href(params), {
+          signal: handle.signal,
+        })
+        // ลูกค้าเพิ่งส่งข้อมูลระหว่างรอ ผลนี้จึงเก่าไปแล้ว
+        if (busy || latest.events.length < order.events.length) return
+        let before = order
+        order = latest
+        handle.update()
+        if (isNewsForCustomer(before, latest)) {
+          await alertCustomer(latest.id, ...headline(latest))
+        }
+      } catch {
+        // ลองใหม่รอบถัดไป
+      }
+    }
 
     function clearSlip() {
       if (slipPreview) URL.revokeObjectURL(slipPreview)
@@ -131,6 +155,8 @@ export const OrderTracker = clientEntry(
           body: Object.fromEntries(new FormData(form)),
         })
         changingReceive = false
+        // ขั้นถัดไปอยู่บนสุดของหน้า
+        if (canSubmitSlip(order.status)) window.scrollTo({ top: 0 })
       } catch (error) {
         receiveError = (error as Error).message
       }
@@ -185,6 +211,8 @@ export const OrderTracker = clientEntry(
     }
 
     function renderPayment() {
+      let { payment } = handle.props
+      let qr = `${routes.orderApi.paymentQr.href(params)}?total=${order.quote.total}`
       return (
         <section class="card payment" aria-labelledby="payment-title">
           <h2 id="payment-title">
@@ -192,9 +220,26 @@ export const OrderTracker = clientEntry(
           </h2>
           <div class="payment-body">
             <div class="payment-qr">
-              <SampleQr />
+              {payment ? (
+                <img class="qr" src={qr} alt="QR พร้อมเพย์ของร้าน" width={260} height={260} />
+              ) : (
+                <SampleQr />
+              )}
               <strong>{formatBaht(order.quote.total)} บาท</strong>
               <span>ค่าปริ้น ยังไม่รวมค่าส่ง</span>
+              {payment && (
+                <>
+                  {payment.name && (
+                    <p>
+                      ชื่อบัญชี <b>{payment.name}</b>
+                    </p>
+                  )}
+                  <a class="button" href={qr} download={`qr-${order.id}.png`}>
+                    บันทึกรูป QR
+                  </a>
+                  <small>จ่ายด้วยมือถือเครื่องนี้: บันทึกรูป แล้วเลือกรูปจากในแอปธนาคาร</small>
+                </>
+              )}
             </div>
             <form
               mix={on('submit', (event) => {
@@ -439,7 +484,11 @@ export const OrderTracker = clientEntry(
                 </button>
               )}
               <button type="submit" class="button primary" disabled={busy || !method || (rider !== null && !booking)}>
-                ยืนยันวิธีรับ
+                {!needsReceive(order)
+                  ? 'ยืนยันวิธีรับ'
+                  : isPricePending(order)
+                    ? 'ต่อไป คุยราคา'
+                    : 'ต่อไป จ่ายเงิน'}
               </button>
             </div>
           </form>
@@ -450,7 +499,7 @@ export const OrderTracker = clientEntry(
     return () => {
       let [title, detail] = headline(order)
       let [mood, says] = nightMate(order)
-      let current = STEP_OF[order.status]
+      let current = needsReceive(order) ? 0 : STEP_OF[order.status]
       return (
         <main class="track">
           <section
@@ -503,15 +552,13 @@ export const OrderTracker = clientEntry(
                 </section>
               ) : (
                 <>
-                  {isPricePending(order)
-                    ? renderDiscount()
-                    : canSubmitSlip(order.status) && renderPayment()}
+                  {!needsReceive(order) &&
+                    (isPricePending(order)
+                      ? renderDiscount()
+                      : canSubmitSlip(order.status) && renderPayment())}
+                  {isWaiting(order) && <OrderAlert />}
                   {renderReceive()}
-                  <section class="card keep-link" aria-labelledby="link-title">
-                    <h2 id="link-title">เก็บลิงก์นี้ไว้</h2>
-                    <p>ใช้กลับมาดูสถานะ แนบสลิป หรือเลือกวิธีรับ อย่าส่งให้คนอื่น เพราะเห็นข้อมูลออเดอร์ได้</p>
-                    <CopyButton text={() => window.location.href} label="ลิงก์ติดตามออเดอร์" />
-                  </section>
+                  <KeepLink orderId={order.id} />
                 </>
               )}
             </div>
@@ -528,6 +575,7 @@ export const OrderTracker = clientEntry(
                           หน้า {job.pageRange} · {describeJob(job)} · {sheetCount(job)} แผ่น
                         </small>
                       ))}
+                      {file.staple && <small>เย็บมุมทีละชุด</small>}
                     </li>
                   ))}
                 </ul>
@@ -554,6 +602,7 @@ function nightMate(order: Order): [mood: Mood, says: string] {
   switch (order.status) {
     case 'awaiting_payment':
       if (isOrderExpired(order)) return ['asleep', 'ไฟล์หมดอายุแล้ว สั่งใหม่ได้เลย']
+      if (!order.receive) return ['awake', 'จะมารับเอง หรือให้ไปส่งดี']
       if (order.discount === 'requested') return ['awake', 'ทักมาคุยราคากันได้เลย']
       if (order.discount === 'agreed') return ['happy', 'ลดให้แล้ว โอนมาได้เลย']
       return ['awake', 'โอนแล้วแนบสลิปมาได้เลย พี่รออยู่']
@@ -572,6 +621,15 @@ function nightMate(order: Order): [mood: Mood, says: string] {
   }
 }
 
+/** ลูกค้าไม่มีอะไรต้องทำ รอร้านอย่างเดียว */
+function isWaiting(order: Order): boolean {
+  return (
+    ['slip_review', 'printing'].includes(order.status) ||
+    (isPricePending(order) && !needsReceive(order)) ||
+    (order.status === 'ready' && bookingOf(order.receive) === 'shop')
+  )
+}
+
 function bookingOf(receive: Receive | null) {
   return receive && receive.method !== 'pickup' ? receive.booking : null
 }
@@ -582,6 +640,12 @@ function headline(order: Order): [title: string, detail?: string] {
     case 'awaiting_payment': {
       if (isOrderExpired(order)) {
         return ['ออเดอร์นี้หมดอายุแล้ว', 'ไฟล์ถูกเก็บชั่วคราว กรุณาสั่งพิมพ์ใหม่']
+      }
+      if (!order.receive) {
+        return [
+          'เลือกวิธีรับเอกสาร',
+          order.discount === 'requested' ? 'เลือกแล้วไปคุยราคากับร้านต่อ' : 'เลือกแล้วไปจ่ายเงินต่อ',
+        ]
       }
       let total = formatBaht(order.quote.total)
       if (order.discount === 'requested') {

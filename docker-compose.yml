@@ -50,6 +50,8 @@ services:
       BACKEND_URL: http://api:8080
       TRUST_PROXY: ${TRUST_PROXY:-false}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      PAYMENT_QR: ${PAYMENT_QR:-}
+      PAYMENT_NAME: ${PAYMENT_NAME:-}
     ports:
       - "127.0.0.1:44100:44100"
 

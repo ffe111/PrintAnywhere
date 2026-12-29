@@ -165,7 +165,23 @@ export function DiscountPanel(handle: Handle<{ order: Order; onAgree: (total: nu
                 : `ลดให้ ${formatBaht(regular - total)} บาท (${formatBaht(Math.round((1 - total / regular) * 100))}%)`}
           </p>
         </form>
-        <PrintFiles order={order} />
+        <PrintFiles order={order} unpaid={order.discount !== 'requested'} />
+      </>
+    )
+  }
+}
+
+/** ลูกค้าเลือกวิธีรับแล้วแต่ยังไม่จ่าย ให้ร้านเห็นงานล่วงหน้า */
+export function UnpaidPanel(handle: Handle<{ order: Order }>) {
+  return () => {
+    let { order } = handle.props
+    return (
+      <>
+        <p class="big-note">
+          รอลูกค้าจ่าย {formatBaht(order.quote.total)} บาท ยังไม่ต้องปริ้น
+        </p>
+        <p class="hint">แนบสลิปแล้วงานนี้จะย้ายไปกลุ่มตรวจสลิปเอง ถ้าไม่จ่ายจะหายจากคิวใน 2 วัน</p>
+        <PrintFiles order={order} unpaid />
       </>
     )
   }

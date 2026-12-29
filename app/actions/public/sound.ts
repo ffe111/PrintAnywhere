@@ -2,6 +2,9 @@
 
 let audio: AudioContext | null = null
 
+/** ส่ง 'change' เมื่อเปิดหรือปิดเสียง ปุ่มเสียงมีได้หลายที่ในหน้าเดียว */
+export const soundEvents = new EventTarget()
+
 export function isSoundOn() {
   return audio !== null
 }
@@ -14,6 +17,7 @@ export function toggleSound() {
     audio = new AudioContext()
     playStamp()
   }
+  soundEvents.dispatchEvent(new Event('change'))
 }
 
 /** ครืด: กระดาษไหลออกจากเครื่อง ยิ่ง intensity (0-1) มาก เสียงยิ่งสูง */
@@ -32,6 +36,13 @@ export function playStamp() {
 export function playKnock() {
   if (!audio) return
   for (let delay of [0, 0.17]) playTone(audio, 330, 110, delay, 0.1, 0.8)
+}
+
+/** ติ๊งต่อง: มีข่าวเรื่องออเดอร์ของลูกค้า */
+export function playChime() {
+  if (!audio) return
+  playTone(audio, 880, 860, 0, 0.35, 0.6)
+  playTone(audio, 660, 640, 0.28, 0.6, 0.6)
 }
 
 /** แชะ: ติ๊กหนึ่งรายการ */
